@@ -59,9 +59,6 @@ namespace
 		}
 		return bChanged;
 	}
-
-	// the saved keys only for a player: a test run presses the default keys and must not change the owner's
-	bool IsTestRun() { return FCString::Stristr(FCommandLine::Get(), TEXT("FSLapMode=")) != nullptr; }
 }
 
 int32 AFSLapVehiclePawn::GetSettingsRowCount() const
@@ -212,7 +209,7 @@ void AFSLapVehiclePawn::ChangeSettings(int32 Direction)
 
 void AFSLapVehiclePawn::ApplySavedSettings()
 {
-	if (SaveData && !IsTestRun())
+	if (SaveData && !bTestRun)
 	{
 		FApp::SetVolumeMultiplier(SaveData->MasterVolume / 100.0f);
 		Keys = SaveData->Keys;
@@ -272,7 +269,7 @@ void AFSLapVehiclePawn::ApplyKeys()
 		}
 	}
 	Input->ForceRebuildingKeyMaps(/*bRestoreDefaults=*/false);
-	if (SaveData && !IsTestRun())
+	if (SaveData && !bTestRun)
 	{
 		SaveData->Keys = Keys;
 		SaveData->WheelButtons = WheelButtons;

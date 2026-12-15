@@ -261,6 +261,8 @@ private:
 	bool bCaptureFresh = false;   // the ENTER that started the capture is still down this frame
 	FString KeyMessage;        // why the last key was refused
 	bool bDriverAssist = true;
+	bool bAssistChosen = false;   // the driver changed it: a steering wheel no longer switches it off
+	const bool bTestRun = FCString::Stristr(FCommandLine::Get(), TEXT("FSLapMode=")) != nullptr;   // FSLapSliceTest drives: with the default keys, and it must not change the owner's
 	int32 PresetIndex = 0;   // -1 once the aero rows have been changed by hand
 	EFSLapFlow Flow = EFSLapFlow::Menu;
 	EFSLapFlow ResumeTo = EFSLapFlow::Race;

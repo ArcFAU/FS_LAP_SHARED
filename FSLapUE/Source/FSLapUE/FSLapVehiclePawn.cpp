@@ -49,7 +49,7 @@ namespace
 	const FVector SteeringWheelPosition(32.7, 0, 52);   // cm from the mid-axle ground point: the team's wheel where the CAD has it (data\car\steering_wheel.json)
 	const TCHAR* const SaveSlot = TEXT("FSLap");
 	const FVector HoodCamera(42, 0, 82), NoseCamera(182, 0, 34);   // cm from the mid-axle ground point; the front axle is at x = 76.5, and the nose camera is ahead of the front wing
-	const FVector DriverEye(-12, 0, 85);              // the headrest cushion ends at x = -35 cm and is centred at z = 73 cm
+	const FVector DriverEye(-12, 0, 80);              // the headrest cushion ends at x = -35 cm and is centred at z = 73 cm
 	constexpr float SteeringWheelTilt = -11.8f, SteeringWheelTravel = 140;   // tilt: the CAD's column angle
 	constexpr float CarLock = 110;   // the car's steering wheel at full lock (°), the ADTM's constant: Wheel rotation maps 1:1 onto it
 	constexpr int32 MaxSkids = 1500, MaxPuffs = 48;
@@ -568,13 +568,23 @@ void AFSLapVehiclePawn::Tick(float DeltaSeconds)
 	{
 		UpdateWheelButtons(bWheelLive ? WheelAxes : TArray<float>());
 	}
-	// force feedback: the ADTM's steering torque while the driver steers (none in menus, replays or on FS Lap's own model)
+	// a steering wheel drives without the assist unless the driver switched it on (owner, 2026-12-15); never changed during a run
+	if (!bAssistChosen && !bTestRun && (Flow == EFSLapFlow::Menu || Flow == EFSLapFlow::Setup))
+	{
+		bDriverAssist = !IsWheelSetUp();
+	}
+	// force feedback: the vehicle model's steering torque while the driver steers (none in menus and replays, nor in a test
+	// run: nobody holds the wheel then)
 	float ForceWanted = 0;
-	if (Ffb != 0 && IsWheelSetUp() && Simulation && Simulation->external && Flow == EFSLapFlow::Race && !bFrozen && !bAutopilot)
+	if (Ffb != 0 && IsWheelSetUp() && Simulation && !bTestRun && Flow == EFSLapFlow::Race && !bFrozen && !bAutopilot)
 	{
 		const float* Cal = &SaveData->WheelCal[0];
 		// 100 %: the largest torque on the ADTM's AI hot lap (25.5 Nm) is the wheel's strongest force; + of steerT is to the right
-		ForceWanted = FMath::Clamp(Simulation->c.steerT / 25.5, -1.0, 1.0) * Ffb / 100.0f * FMath::Sign(Cal[2] - Cal[1]);
+		// The model's torque fades to nothing past the front tyres' grip and then turns round (Tau has almost no mechanical
+		// trail), which felt like a dead wheel up to full lock (a team driver, 2026-12-15): 2 mm of trail at the steering
+		// wheel, for the feel only, keeps it pulling to the centre. steerT itself stays the model's.
+		const double Torque = Simulation->c.steerT - 0.002 * Simulation->c.FyfP;
+		ForceWanted = FMath::Clamp(Torque / 25.5, -1.0, 1.0) * Ffb / 100.0f * FMath::Sign(Cal[2] - Cal[1]);
 	}
 	if (ForceTestTime > 0)   // the wheel setup's test: 15 % one way for 0.6 s, then the other way, whatever the vehicle model
 	{
@@ -822,7 +832,7 @@ void AFSLapVehiclePawn::UpdateSound(float DeltaSeconds)
 
 	const bool bSqueal = bDriving && !bReplay && (Car.slipF || Car.slipR) && !Car.grass;
 	SoundSqueal += ((bSqueal ? 1.0f : 0.0f) - SoundSqueal) * FMath::Min(DeltaSeconds * 10, 1.0f);
-	TyreSound->SetVolumeMultiplier(1.35f * SoundSqueal * FMath::Min(Speed / 6.0f, 1.0f));
+	TyreSound->SetVolumeMultiplier(0.85f * SoundSqueal * FMath::Min(Speed / 6.0f, 1.0f));
 
 	const float Wind = bDriving ? FMath::Min(Speed / 40.0f, 1.0f) : 0.0f;
 	WindSound->SetVolumeMultiplier(0.9f * Wind * Wind);
@@ -980,10 +990,10 @@ FString AFSLapVehiclePawn::GetSetupRowText(int32 Row) const
 		const int32 Ffb = SaveData ? SaveData->ForceFeedback : 0;
 		if (Ffb == 0)
 		{
-			return TEXT("Force feedback:  off (from the ADTM)");
+			return TEXT("Force feedback:  off");
 		}
 		return FString::Printf(TEXT("Force feedback:  %d %%%s%s"), FMath::Abs(Ffb), Ffb < 0 ? TEXT(", reversed") : TEXT(""),
-			bWheelLive && !Wheel.HasForce() ? TEXT(", not active: see the steering wheel row") : !bAdtm || !*HoMoLap::AdtmSource() ? TEXT(", only on the ADTM vehicle model") : TEXT(""));
+			bWheelLive && !Wheel.HasForce() ? TEXT(", not active: see the steering wheel row") : TEXT(""));
 	}
 	if (Row == GetSetupRowCount() - 3)
 	{
@@ -1008,6 +1018,7 @@ void AFSLapVehiclePawn::ChangeSetup(int32 Direction)
 	if (SetupRow == GetSetupRowCount() - 1)
 	{
 		bDriverAssist = !bDriverAssist;
+		bAssistChosen = true;
 	}
 	else if (SetupRow == GetSetupRowCount() - 6)
 	{
@@ -1172,6 +1183,7 @@ void AFSLapVehiclePawn::ResetPressed()
 	{
 		Setup = HoMoLap::Setup{};
 		bDriverAssist = true;
+		bAssistChosen = false;
 		PresetIndex = 0;
 	}
 }

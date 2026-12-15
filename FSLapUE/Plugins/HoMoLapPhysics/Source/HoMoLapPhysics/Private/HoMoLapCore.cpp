@@ -865,6 +865,10 @@ void Simulation::PhysicsStep(const Input& In, double Dt)
 	const double rolling = In.human ? Clamp(v / 1.5, 0, 1) : 1;
 	const double Fyf = rolling * Dyf * std::sin(C.Cc * std::atan(C.B * af)), Fyr = rolling * Dyr * std::sin(C.Cc * std::atan(C.B * ar));
 
+	// steering wheel torque for the force feedback, fitted to the ADTM's: the tyres' pneumatic trail turns the wheel back
+	// (7.7 mm of it, seen at the steering wheel) and is gone at 10 deg of slip, so the wheel goes light past the grip
+	c.steerT = -Fyf * 0.0077 * std::max(0.0, 1 - std::abs(af) / (10 * DEG));
+
 	const double cd = std::cos(c.delta), sd = std::sin(c.delta);
 	const double Fres = C.rr * (W + Fdown) + Fdrag + (c.grass ? 1 : 0) * 0.05 * W;
 	double FX = Fxf * cd - Fyf * sd + Fxr;

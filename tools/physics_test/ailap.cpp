@@ -318,6 +318,24 @@ int main(int argc, char** argv)
 		std::printf("wheel at 30 %%: road wheels %.2f deg at 29 km/h, %.2f at 101; from 54 km/h flat out 0.5 s: rear drive %.1f, stock %.1f, front drive %.1f km/h, %s\n",
 			road[0] * 57.2958, road[1] * 57.2958, launch[0] * 3.6, launch[1] * 3.6, launch[2] * 3.6, setupOk ? "ok" : "FAILED");
 		pass = pass && setupOk;
+		// the force feedback's torque at 60 km/h while the wheel turns to the lock: back to the centre, then light past the grip
+		Simulation ffb(track, Setup{}, Mode::Free);
+		ffb.arcade = false;
+		ffb.c.vx = 60 / 3.6;
+		double peak = 0, away = 0;
+		Input turn;
+		turn.human = turn.wheel = true;
+		for (int k = 0; k < 6 * 600; ++k)
+		{
+			turn.steer = std::min(1.0, k / 3000.0);
+			turn.thr = std::clamp((60 / 3.6 - ffb.c.vx) * 0.5, 0.0, 1.0);
+			ffb.Step(&turn);
+			peak = std::min(peak, ffb.c.steerT);
+			away = std::max(away, ffb.c.steerT);
+		}
+		const bool ffbOk = peak < -8 && peak > -20 && away < 0.1 && std::abs(ffb.c.steerT) < 1;
+		std::printf("steering torque at 60 km/h: largest %.1f Nm back to the centre, %.1f at full lock, %s\n", peak, ffb.c.steerT, ffbOk ? "ok" : "FAILED");
+		pass = pass && ffbOk;
 	}
 	std::printf(pass ? "PASS\n" : "FAIL\n");
 	return pass ? 0 : 1;

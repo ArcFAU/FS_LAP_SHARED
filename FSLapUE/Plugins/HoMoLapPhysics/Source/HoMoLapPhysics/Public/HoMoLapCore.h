@@ -49,7 +49,7 @@ namespace HoMoLap
 		bool direct = false;   // st is the share of the car's steering wheel lock (Input::direct)
 		bool motorTorques = false;   // Input::motorTorques and Tm, handed on to the external vehicle model
 		double Tm[4] = {};
-		double steerT = 0;   // steering wheel torque (Nm, the ADTM's T_Steering; 0 on FS Lap's own model): force feedback
+		double steerT = 0;   // steering wheel torque (Nm, + to the right; the ADTM's T_Steering, or FS Lap's own model's fit to it): force feedback
 		double wheelOmega[4] = {};   // wheel speeds (rad/s; FL, FR, RL, RR) of the ADTM; 0 on FS Lap's own model
 		double z = 0;   // the car's height: the surface under it (the ground, or the deck of a bridge it is on), or in the air
 		double vz = 0;   // its vertical speed (FS Lap's own model)

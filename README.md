@@ -6,7 +6,7 @@ FS Lap is High Voltage Motorsports' driver-in-the-loop (DIL) simulator, built in
 
 This repository is the team's shared copy. It is updated from the development repository each time work is committed there. This document is updated with it.
 
-> Synced from development commit `36a4b10` on 2026-12-15.
+> Synced from development commit `f7b3095` on 2026-12-15.
 
 ---
 
@@ -150,11 +150,11 @@ Copy the whole `dist\Windows` folder to the simulator PC and run `FSLapUE.exe`. 
 3. Follow the six steps, pressing **Enter** after each: hands off the wheel and feet off the pedals; turn the wheel right as far as you want full steering lock; press the throttle fully; press the brake fully; hold the wheel button you want for **back on track** (the R key); hold the wheel button you want for the **camera** (the C key). On the two button steps, **Enter** with nothing held means no button. **No pedals connected:** press **Enter** on the throttle and brake steps without pressing anything; then **W / S** (or a gamepad's triggers) are throttle and brake while the wheel steers. **Wheel buttons as pedals (temporary):** on the throttle step, hold the wheel button you want for throttle and press **Enter**; the same on the brake step. A button gives full throttle or full brake, nothing in between. The screen lists the buttons held.
 4. **Esc** goes back. The setup is saved and used from then on. The keyboard and gamepad keep working and win while they are pressed.
 
-**Wheel rotation (steering 1:1 with the car):** setup row **Wheel rotation**, off by default. Set it to the rotation your wheel's software uses, lock to lock (Moza Pit House, Fanatec), 180°, 220° (the car's own), then 270° to 1080° in steps of 90°. Then your wheel angle is the car's steering wheel angle: the car reaches full lock at ±110° (220° lock to lock, the ADTM's value), at any speed, with a fixed ratio and no steering assist. On the ADTM the angle goes straight into the model. On FS Lap's own model, full lock gives the setup's maximum road wheel angle. Best: set the wheel's software and this row to 220°, so the wheel's end stop is the car's lock. **Below 220° the car never reaches full lock** (the row says how much it reaches): at the team event an R3 at 180° reached 82 %, 20.5° of the 25°, and ran out of lock in the FSG hairpin in every lap.
+**Wheel rotation (steering 1:1 with the car):** setup row **Wheel rotation**, off by default. Set it to the rotation your wheel's software uses, lock to lock (Moza Pit House, Fanatec), 180°, 220° (the car's own), then 270° to 1080° in steps of 90°. Then your wheel angle is the car's steering wheel angle: the car reaches full lock at ±110° (220° lock to lock, the ADTM's value), at any speed, with a fixed ratio and no steering assist. On the ADTM the angle goes straight into the model. On FS Lap's own model, full lock gives the setup's maximum road wheel angle. Best: set the wheel's software and this row to 220°, so the wheel's end stop is the car's lock. **If that feels too direct** (it is the real car's ratio, about 4:1): set this row lower than the wheel's real rotation. With the wheel at 360° and the row at 180°, you turn the wheel twice as far for the same corner. **Below 220° the car never reaches full lock** (the row says how much it reaches): at the team event an R3 at 180° reached 82 %, 20.5° of the 25°, and ran out of lock in the FSG hairpin in every lap.
 
 With **Wheel rotation off**, the calibrated right turn is the car's full steering lock. The ratio is fixed here too, at any speed; only in arcade does the lock still shrink with speed.
 
-The wheel steers the car without any smoothing; the keys and the gamepad are smoothed. With a wheel, **Driver assist** no longer reshapes the steering (it still brakes for bends and cuts the drive in them: flat out in a bend at about 50 km/h it lets through 25 kW instead of 75; turn it **off** in the last setup row to drive without that help): the steering assist gave little steering around the centre and then a lot into a bend, which suits keys and felt numb and then sudden on a wheel. Every driving action can have a wheel button (SETTINGS, **Wheel buttons** above). The wheel setup's two button steps set the buttons of back on track and the camera; a wheel setup saved before 2026-11-14 keeps working without them.
+The wheel steers the car without any smoothing; the keys and the gamepad are smoothed. With a wheel, **Driver assist** no longer reshapes the steering (it still brakes for bends and cuts the drive in them: flat out in a bend at about 50 km/h it lets through 25 kW instead of 75; it is **off** by default once your wheel is set up, and the last setup row switches it on): the steering assist gave little steering around the centre and then a lot into a bend, which suits keys and felt numb and then sudden on a wheel. Every driving action can have a wheel button (SETTINGS, **Wheel buttons** above). The wheel setup's two button steps set the buttons of back on track and the camera; a wheel setup saved before 2026-11-14 keeps working without them.
 
 **The driver's view (menu → SETTINGS):** three rows set the cockpit camera to your seat and screen.
 - **Cockpit view, eye height** and **eye forward:** move the eye point from the model driver's, in steps of 10 mm (±200 mm up or down, ±300 mm forward or back).
@@ -162,8 +162,8 @@ The wheel steers the car without any smoothing; the keys and the gamepad are smo
 
 **Onboard view angle (for a rig):** SETTINGS row **Onboard view angle**. By default the onboard camera shows 60° vertically and widens to 63° with speed. For a true-to-scale view, set the angle your screen really covers: 2 × atan(screen height / (2 × distance from your eyes to the screen)). A screen 34 cm high at 70 cm is 27°, for example. **Right** from default starts at 60°, then **Left / Right** change it in steps of 2° between 16° and 90°; below 16° it goes back to default. The angle is then fixed at every speed, and it is saved. The chase camera is not affected.
 
-**Force feedback (ADTM only):** setup row **Force feedback**, off by default. Also set **Vehicle model** to **ADTM**: it starts on FS Lap's own model each time the game starts, and that model sends no force (the row says so).
-- **What you feel:** the ADTM's steering torque (`T_Steering`, section 4b) while you drive. There is no force in menus, the pause menu, replays, with the autopilot, or on FS Lap's own model.
+**Force feedback:** setup row **Force feedback**, off by default. It works on both vehicle models.
+- **What you feel:** the vehicle model's steering torque while you drive: the ADTM's `T_Steering` (section 4b), or on FS Lap's own model a fit to it. It builds up to the front tyres' grip limit and then drops: the light wheel tells you the front is sliding. FS Lap adds a small pull to the centre in proportion to the front cornering force, for the feel only, because the ADTM's torque alone fades to nothing past the limit. There is no force in menus, the pause menu, replays or with the autopilot.
 - **Strength:** **Right** raises it in steps of 10 %. At 100 %, the largest torque on the ADTM's AI hot lap (25.5 Nm at the steering wheel) is the wheel's strongest force; the wheel's own maximum is set in Pit House. Changes in force are smoothed: full force takes 0.2 s to build.
 - **First try:** hold the wheel and start at 10 %. In a corner the wheel must pull back towards the centre. If it pulls further into the corner, go back to off and press **Left** once more: `10 %, reversed`. Wheel drivers do not all push the same way.
 - **Exclusive access:** while force feedback is on, FS Lap takes the wheel exclusively, so other programs cannot send it effects. A controller without force feedback stays shared, and the row says so.
@@ -174,7 +174,7 @@ The wheel steers the car without any smoothing; the keys and the gamepad are smo
   - `the constant force effect was refused` or `start refused`: the wheel did not accept the force; the numbers behind it are each step's result code (0 is fine);
   - `running ..., last send 0`: FS Lap is sending. Then press **Right** or click **TEST FORCE**, hands off the wheel: it pushes gently one way for 0.6 s and then the other (15 % of the wheel's strongest force). The test does not need the ADTM.
   - Send a photo of that screen to the maintainer if it does not work: the line says where it stops.
-- **Known effect:** with the front tyres locked or sliding at full lock, the ADTM's torque pushes further into the turn (up to about 3.6 Nm). That is the model, not a fault.
+- **Known effect:** with the front tyres locked or sliding at full lock, the ADTM's own torque pushes further into the turn (up to about 3.6 Nm). The added pull to the centre normally outweighs it.
 
 ## 4. The vehicle model
 
@@ -458,12 +458,19 @@ Ask the simulator's maintainer if you need any of these.
 
 ## 12. Change log
 
+Newest first.
+
+- **2026-12-15, evening (a second team driver's feedback):**
+  - **Driver assist** is off by default when a steering wheel is set up. Laps without it keep their own best times.
+  - **Force feedback on FS Lap's own model too,** and no more dead wheel past the grip limit: the wheel still goes lighter there, but keeps pulling to the centre up to full lock.
+  - **Inputs on screen:** brake and throttle bars and a steering bar at the speed display.
+  - **Screens with Windows scaling (125 %, 150 %):** the game now sees the screen's real resolution. Before, the resolution steps were wrong and the mouse missed menu rows. This may also be the cause of the flicker when switching to borderless full screen; that is not confirmed. On such a screen the game now draws more pixels: if it runs slower, lower the graphics quality.
+  - **Cockpit view:** the eye point is 50 mm lower. If you changed **Cockpit view, eye height** before, set it again.
+  - **Sound:** the tyre squeal is quieter (-4 dB), and the sound has a second buffer (21 ms) against short dropouts.
 - **2026-12-15 (a team driver's feedback):**
   - **Steering wheel, fixed ratio:** with **Wheel rotation** off (the default), the car's lock used to shrink with speed, so still hands turned the front wheels 7.5° at 30 km/h and 2.8° at 100 km/h: the car tightened under braking and ran wide on power. Now the ratio is the same at every speed. Keys, gamepad and arcade are unchanged.
   - **Drive torque, shift to the front:** a new setup row moves drive torque between the axles on FS Lap's own model. 0 is the split by axle load, as before. An axle never gives more than its two motors can.
   - **Brake bias** is the setup row **Brake balance, front** (it was there before).
-
-Newest first.
 
 - **2026-11-27 (team event feedback):**
   - **Drive without Unreal Engine:** a ready-to-run zip of the game is on the [Releases](https://github.com/ArcFAU/FS_LAP_SHARED/releases/latest) page (section 2, "Just drive it"). Unzip and start `FSLapUE.exe`; `Submit runs.bat` works from it too.

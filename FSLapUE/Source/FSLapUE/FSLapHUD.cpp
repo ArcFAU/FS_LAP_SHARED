@@ -432,6 +432,19 @@ void AFSLapHUD::DrawSpeedo(const HoMoLap::Simulation& Sim)
 		Slant(X + 8 + i * 16.5f, Y + 144, 12, 16, bLit ? (i >= Segments - 5 ? Signal : Paper) : Chip, 5);
 	}
 	Slant(X + 8, Y + 166, 430 * Power, 5, Signal, 2);
+	// the driver's inputs as the car gets them: throttle and brake upright, the steering from the middle
+	const auto Pedal = [&](float PedalX, double Value, const FLinearColor& Color)
+	{
+		const float H = 92 * FMath::Clamp(static_cast<float>(Value), 0.0f, 1.0f);
+		Box(PedalX, Y + 32, 14, 92, Chip);
+		Box(PedalX, Y + 124 - H, 14, H, Color);
+	};
+	Pedal(X + 384, Sim.c.brk, Signal);
+	Pedal(X + 406, Sim.c.thr, Fast);
+	const float Steer = FMath::Clamp(static_cast<float>(Sim.c.st), -1.0f, 1.0f) * W / 2;
+	Box(X + 16, Y + 6, W, 8, Chip);
+	Box(X + 16 + W / 2 + FMath::Min(Steer, 0.0f), Y + 6, FMath::Abs(Steer), 8, Gold);
+	Box(X + 16 + W / 2 - 1, Y + 3, 2, 14, Paper);
 }
 
 void AFSLapHUD::DrawAero(const HoMoLap::Simulation& Sim)
