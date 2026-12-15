@@ -288,6 +288,37 @@ int main(int argc, char** argv)
 		if (mode == Mode::Sim && std::abs(lap.time - 77.4) > 0.1) pass = false;
 	}
 	std::printf("ghost samples %zu, LTS at 10 s: %.2f m\n", sim.lastRec.size(), track.LtsDistAt(10.0));
+	if (mode == Mode::Sim)
+	{
+		// a steering wheel held still keeps the road wheels still, whatever the speed and the wheel rotation setting
+		double road[2];
+		for (int i = 0; i < 2; ++i)
+		{
+			Simulation s(track, Setup{}, Mode::Sim);
+			s.PlaceAt(0); s.c.vx = i ? 28 : 8;
+			Input in;
+			in.human = in.wheel = in.assist = true; in.steer = 0.3;
+			s.Step(&in);
+			road[i] = s.c.delta;
+		}
+		// the drive torque shift: half a second flat out from 54 km/h per split; all torque on one axle is two motors' force
+		double launch[3];
+		for (int i = 0; i < 3; ++i)
+		{
+			Setup v;
+			v.driveShift = i - 1;
+			Simulation s(track, v, Mode::Sim);
+			s.PlaceAt(0); s.c.vx = 15;
+			Input in;
+			in.human = true; in.thr = 1;
+			for (int k = 0; k < 300; ++k) s.Step(&in);
+			launch[i] = s.c.vx;
+		}
+		const bool setupOk = std::abs(road[0] - road[1]) < 1e-9 && road[0] > 0.1 && launch[1] > launch[0] + 0.5 && launch[0] > launch[2] + 0.2 && launch[2] > 15.5;
+		std::printf("wheel at 30 %%: road wheels %.2f deg at 29 km/h, %.2f at 101; from 54 km/h flat out 0.5 s: rear drive %.1f, stock %.1f, front drive %.1f km/h, %s\n",
+			road[0] * 57.2958, road[1] * 57.2958, launch[0] * 3.6, launch[1] * 3.6, launch[2] * 3.6, setupOk ? "ok" : "FAILED");
+		pass = pass && setupOk;
+	}
 	std::printf(pass ? "PASS\n" : "FAIL\n");
 	return pass ? 0 : 1;
 }

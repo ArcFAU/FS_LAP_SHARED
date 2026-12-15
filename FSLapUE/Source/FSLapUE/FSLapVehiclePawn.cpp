@@ -82,6 +82,7 @@ namespace
 		{ &HoMoLap::Setup::ap, TEXT("Peak slip angle"), TEXT("deg"), 4, 12, 0.1, 1, 1, false },
 		{ &HoMoLap::Setup::brakeFront, TEXT("Brake balance, front"), TEXT("%"), 0.5, 0.85, 0.01, 100, 0 },
 		{ &HoMoLap::Setup::Fb, TEXT("Maximum brake force"), TEXT("N"), 4000, 14000, 100, 1, 0 },
+		{ &HoMoLap::Setup::driveShift, TEXT("Drive torque, shift to the front"), TEXT("%"), -0.6, 0.6, 0.05, 100, 0, false },
 		{ &HoMoLap::Setup::rollFront, TEXT("Roll stiffness, front"), TEXT("%"), 0.3, 0.8, 0.01, 100, 0 },
 		{ &HoMoLap::Setup::tv, TEXT("Torque-vectoring authority"), TEXT("%"), 0, 2, 0.05, 100, 0, false },
 		{ &HoMoLap::Setup::delMax, TEXT("Steering lock"), TEXT("deg"), 15, 35, 0.5, 1, 1 },
@@ -989,7 +990,7 @@ FString AFSLapVehiclePawn::GetSetupRowText(int32 Row) const
 		const int32 Rotation = SaveData ? SaveData->WheelRotation : 0;
 		// a wheel that turns less than the car's steering wheel stops short of the car's lock (the team event's R3 at 180°
 		// reached 82 % and ran out of lock in the FSG hairpin, 2026-11-21)
-		return Rotation == 0 ? FString(TEXT("Wheel rotation:  off (full lock where you calibrated)"))
+		return Rotation == 0 ? FString(TEXT("Wheel rotation:  off (the car's full lock where you calibrated)"))
 			: Rotation < 2 * CarLock ? FString::Printf(TEXT("Wheel rotation:  %d°, only %.0f %% of the car's lock: set the wheel to %.0f° or more"), Rotation, 100 * Rotation / (2 * CarLock), 2 * CarLock)
 			: FString::Printf(TEXT("Wheel rotation:  %d°, 1:1 with the car's %.0f°"), Rotation, 2 * CarLock);
 	}
@@ -1803,9 +1804,9 @@ FString AFSLapVehiclePawn::SetupJson() const
 {
 	FString Json = FString::Printf(TEXT("{\"aeroPackage\": \"%s\", \"driverAssist\": %s"), PresetIndex < 0 ? TEXT("custom") : AeroPresets[PresetIndex].Name, bDriverAssist ? TEXT("true") : TEXT("false"));
 	static const TCHAR* const Names[] = { TEXT("ClA"), TEXT("CdA"), TEXT("bal"), TEXT("mCar"), TEXT("mDrv"), TEXT("wf"), TEXT("h"), TEXT("Pmax"), TEXT("Tm"), TEXT("G"), TEXT("nmax"),
-		TEXT("mu0"), TEXT("muExp"), TEXT("ap"), TEXT("brakeFront"), TEXT("Fb"), TEXT("rollFront"), TEXT("tv"), TEXT("delMax") };
+		TEXT("mu0"), TEXT("muExp"), TEXT("ap"), TEXT("brakeFront"), TEXT("Fb"), TEXT("rollFront"), TEXT("tv"), TEXT("delMax"), TEXT("driveShift") };
 	const double Values[] = { Setup.ClA, Setup.CdA, Setup.bal, Setup.mCar, Setup.mDrv, Setup.wf, Setup.h, Setup.Pmax, Setup.Tm, Setup.G, Setup.nmax,
-		Setup.mu0, Setup.muExp, Setup.ap, Setup.brakeFront, Setup.Fb, Setup.rollFront, Setup.tv, Setup.delMax };
+		Setup.mu0, Setup.muExp, Setup.ap, Setup.brakeFront, Setup.Fb, Setup.rollFront, Setup.tv, Setup.delMax, Setup.driveShift };
 	static_assert(UE_ARRAY_COUNT(Names) == UE_ARRAY_COUNT(Values), "one name per value");
 	for (int32 i = 0; i < UE_ARRAY_COUNT(Names); ++i)
 	{
@@ -1867,6 +1868,10 @@ FString AFSLapVehiclePawn::MakeBestKey() const
 	}
 	for (const FSetupField& Field : SetupFields)
 	{
+		if (Field.Value == &HoMoLap::Setup::driveShift && Setup.driveShift == 0)
+		{
+			continue;   // laps from before this row (2026-12-15) keep their records
+		}
 		Key += FString::Printf(TEXT("_%.4f"), Setup.*Field.Value);
 	}
 	if (UsesAdtm(RaceMode) && Adtm)

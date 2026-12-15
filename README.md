@@ -6,7 +6,7 @@ FS Lap is High Voltage Motorsports' driver-in-the-loop (DIL) simulator, built in
 
 This repository is the team's shared copy. It is updated from the development repository each time work is committed there. This document is updated with it.
 
-> Synced from development commit `c813c96` on 2026-12-15.
+> Synced from development commit `36a4b10` on 2026-12-15.
 
 ---
 
@@ -152,9 +152,9 @@ Copy the whole `dist\Windows` folder to the simulator PC and run `FSLapUE.exe`. 
 
 **Wheel rotation (steering 1:1 with the car):** setup row **Wheel rotation**, off by default. Set it to the rotation your wheel's software uses, lock to lock (Moza Pit House, Fanatec), 180°, 220° (the car's own), then 270° to 1080° in steps of 90°. Then your wheel angle is the car's steering wheel angle: the car reaches full lock at ±110° (220° lock to lock, the ADTM's value), at any speed, with a fixed ratio and no steering assist. On the ADTM the angle goes straight into the model. On FS Lap's own model, full lock gives the setup's maximum road wheel angle. Best: set the wheel's software and this row to 220°, so the wheel's end stop is the car's lock. **Below 220° the car never reaches full lock** (the row says how much it reaches): at the team event an R3 at 180° reached 82 %, 20.5° of the 25°, and ran out of lock in the FSG hairpin in every lap.
 
-With **Wheel rotation off**, the calibrated right turn is full steering lock, and FS Lap's speed-dependent lock (and the steering assist, when it is on) shape the steering, as before.
+With **Wheel rotation off**, the calibrated right turn is the car's full steering lock. The ratio is fixed here too, at any speed; only in arcade does the lock still shrink with speed.
 
-The wheel steers the car without any smoothing; the keys and the gamepad are smoothed. With a wheel, **Driver assist** no longer reshapes the steering (it still brakes for bends and limits wheelspin): the steering assist gave little steering around the centre and then a lot into a bend, which suits keys and felt numb and then sudden on a wheel. Every driving action can have a wheel button (SETTINGS, **Wheel buttons** above). The wheel setup's two button steps set the buttons of back on track and the camera; a wheel setup saved before 2026-11-14 keeps working without them.
+The wheel steers the car without any smoothing; the keys and the gamepad are smoothed. With a wheel, **Driver assist** no longer reshapes the steering (it still brakes for bends and cuts the drive in them: flat out in a bend at about 50 km/h it lets through 25 kW instead of 75; turn it **off** in the last setup row to drive without that help): the steering assist gave little steering around the centre and then a lot into a bend, which suits keys and felt numb and then sudden on a wheel. Every driving action can have a wheel button (SETTINGS, **Wheel buttons** above). The wheel setup's two button steps set the buttons of back on track and the camera; a wheel setup saved before 2026-11-14 keeps working without them.
 
 **The driver's view (menu → SETTINGS):** three rows set the cockpit camera to your seat and screen.
 - **Cockpit view, eye height** and **eye forward:** move the eye point from the model driver's, in steps of 10 mm (±200 mm up or down, ±300 mm forward or back).
@@ -183,7 +183,7 @@ The wheel steers the car without any smoothing; the keys and the gamepad are smo
 - **Check:** the built-in AI driver laps the FSG endurance track in **77.405 s** with the stock car. This is checked on every change (`tools/validate.ps1`). The stored LTS reference lap is 75.06 s and is shown in the HUD. The complete LTS (single-track) gives 74.952 s for the stock car (section 4a).
 - **Data:** vehicle parameters of the τ (vehicle-params), the LTS vehicle file, and CFD aero packages.
 
-**Setup parameters (setup screen):** aero package, downforce ClA, drag CdA, aero balance, car mass, driver mass, front weight share, CoG height, system power limit, motor torque (each of 4), gear ratio, peak μ at 600 N, load sensitivity exponent, peak slip angle, brake balance, maximum brake force, front roll-stiffness share, torque-vectoring authority, steering lock, and the driver assists. **R** restores the stock car.
+**Setup parameters (setup screen):** aero package, downforce ClA, drag CdA, aero balance, car mass, driver mass, front weight share, CoG height, system power limit, motor torque (each of 4), gear ratio, peak μ at 600 N, load sensitivity exponent, peak slip angle, brake balance (50–85 % front), maximum brake force, drive torque shift to the front (−60 to +60 %, on top of the split by axle load; not on the ADTM), front roll-stiffness share, torque-vectoring authority, steering lock, and the driver assists. **R** restores the stock car.
 
 **Aero packages:** Tau 2026 (LTS vehicle file: ClA 5.40, CdA 1.70, 50 % front); Tau 2026 (vehicle-params: 4.90, 1.40, 55 %); Upsilon 2027 CFD baseline 1011 (5.64, 1.90, 50 %); Upsilon 2027 CFD best V4_K (6.94, 1.96, 45 %); Tau 2026 without downforce.
 
@@ -457,6 +457,11 @@ The Unreal imports run through `tools\run_editor_script.ps1 import_ue.py FSLAP_I
 Ask the simulator's maintainer if you need any of these.
 
 ## 12. Change log
+
+- **2026-12-15 (a team driver's feedback):**
+  - **Steering wheel, fixed ratio:** with **Wheel rotation** off (the default), the car's lock used to shrink with speed, so still hands turned the front wheels 7.5° at 30 km/h and 2.8° at 100 km/h: the car tightened under braking and ran wide on power. Now the ratio is the same at every speed. Keys, gamepad and arcade are unchanged.
+  - **Drive torque, shift to the front:** a new setup row moves drive torque between the axles on FS Lap's own model. 0 is the split by axle load, as before. An axle never gives more than its two motors can.
+  - **Brake bias** is the setup row **Brake balance, front** (it was there before).
 
 Newest first.
 

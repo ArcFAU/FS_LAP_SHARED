@@ -16,12 +16,13 @@ namespace HoMoLap
 		double ClA = 5.4, CdA = 1.7, bal = 0.50, mCar = 172, mDrv = 80, wf = 0.50, h = 0.293;
 		double Pmax = 80, Tm = 21, G = 12.421, nmax = 20000, mu0 = 1.40, muExp = -0.10, ap = 7;
 		double brakeFront = 0.70, Fb = 9000, rollFront = 0.65, tv = 1, delMax = 25;
+		double driveShift = 0;   // share of the drive force moved to the front axle, on top of the split by axle load (0: that split alone)
 	};
 
 	struct HOMOLAPPHYSICS_API Params
 	{
 		double L, tf, tr, Fz0, rr, rho, eta, R, Cc, m, a, b, h, Iz, mu0, muExp, ap, B;
-		double G, Pmax, brakeFront, Fb, rollFront, tv, delMax, ClA, CdA, bal, vMotor, FdMax, yawLoss;
+		double G, Pmax, brakeFront, Fb, rollFront, tv, delMax, driveShift, ClA, CdA, bal, vMotor, FdMax, yawLoss;
 	};
 	HOMOLAPPHYSICS_API Params MakeParams(const Setup& v);
 
@@ -30,7 +31,7 @@ namespace HoMoLap
 		double steer = 0, thr = 0, brk = 0;   // steer -1..1, + = right
 		bool hb = false, assist = false, human = false, arcade = false;
 		bool wheel = false;    // steer comes from a steering wheel: no smoothing, the driver's hands are the rate limit
-		bool direct = false;   // and 1:1: steer is the share of the car's steering wheel lock, at any speed, without the steering assist
+		bool direct = false;   // and 1:1: steer is the share of the car's steering wheel lock, at any speed, without the steering assist (always so for a wheel outside arcade)
 		// the four motors' torque commands (Nm at each motor; FL, FR, RL, RR), as a VCU sends them: then thr is not used and
 		// the vehicle model applies these instead of its own torque control. Only the ADTM takes them.
 		bool motorTorques = false;

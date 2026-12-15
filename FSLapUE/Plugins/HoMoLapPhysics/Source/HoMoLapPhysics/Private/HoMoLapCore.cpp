@@ -76,7 +76,7 @@ Params MakeParams(const Setup& v)
 	C.mu0 = v.mu0; C.muExp = v.muExp; C.ap = v.ap * kPi / 180; C.B = std::tan(kPi / (2 * C.Cc)) / C.ap;
 	C.G = v.G;
 	C.Pmax = v.Pmax * 1000;
-	C.brakeFront = v.brakeFront; C.Fb = v.Fb; C.rollFront = v.rollFront; C.tv = v.tv; C.delMax = v.delMax * kPi / 180;
+	C.brakeFront = v.brakeFront; C.Fb = v.Fb; C.rollFront = v.rollFront; C.tv = v.tv; C.delMax = v.delMax * kPi / 180; C.driveShift = v.driveShift;
 	C.ClA = v.ClA; C.CdA = v.CdA; C.bal = v.bal;
 	C.vMotor = v.nmax * 2 * kPi / 60 / v.G * C.R;
 	C.FdMax = 4 * v.Tm * v.G * C.eta / C.R;
@@ -743,7 +743,9 @@ void Simulation::PhysicsStep(const Input& In, double Dt)
 	const double st = Clamp(In.steer, -1, 1);
 	const double rate = (std::abs(st) < std::abs(c.st) || st * c.st < 0) ? Pick(arc, 9, 7) : Pick(arc, 6, 4.2);
 	c.st = In.wheel ? st : c.st + Clamp(st - c.st, -rate * Dt, rate * Dt);   // the keys' smoothing made a wheel lag by up to 0.24 s
-	c.direct = In.wheel && In.direct;
+	// a wheel has a fixed ratio: with the usable lock, which shrinks with speed, still hands turned the front wheels 7.5 deg at
+	// 30 km/h and 2.8 deg at 100, so the car tightened under braking and ran wide on power (a team driver, 2026-12-15)
+	c.direct = In.wheel && (In.direct || !arc);
 	c.motorTorques = In.motorTorques && external;   // shortcut: FS Lap's own model has no per-motor input and ignores them; add one if it is ever driven by the VCU
 	std::copy(In.Tm, In.Tm + 4, c.Tm);
 
@@ -823,7 +825,8 @@ void Simulation::PhysicsStep(const Input& In, double Dt)
 		double Fd = std::min(FdMax, Pmax * C.eta / std::max(c.vx, 1.0));
 		if (c.vx > vTop - 0.6) Fd *= Clamp((vTop - c.vx) / 0.6, 0, 1);
 		Fd *= c.thr;
-		const double shr = Fzf / (Fzf + Fzr);
+		const double load = Fzf / (Fzf + Fzr), shr = Clamp(load + C.driveShift, 0, 1);
+		const double axleF = FdMax * std::max(load, 0.5), axleR = FdMax * std::max(1 - load, 0.5);   // two motors can't give the force of four
 		double tcF = 0.9, tcR = 0.9;
 		if (arc) { tcF = 0.95; tcR = Pick(drift, 1.0, 0.95); }
 		else if (In.assist)   // traction assist: keep enough grip for the corner the tyres are already in
@@ -831,7 +834,7 @@ void Simulation::PhysicsStep(const Input& In, double Dt)
 			const double uF = std::min(1.0, std::abs(c.FyfP) / std::max(capF, 1.0)), uR = std::min(1.0, std::abs(c.FyrP) / std::max(capR, 1.0));
 			tcF = 0.9 * std::sqrt(std::max(0.04, 1 - 1.05 * uF * uF)); tcR = 0.9 * std::sqrt(std::max(0.04, 1 - 1.05 * uR * uR));
 		}
-		Fxf = std::min(Fd * shr, tcF * capF); Fxr = std::min(Fd * (1 - shr), tcR * capR);
+		Fxf = std::min({ Fd * shr, tcF * capF, axleF }); Fxr = std::min({ Fd * (1 - shr), tcR * capR, axleR });
 		Pw = (Fxf + Fxr) * std::max(c.vx, 0.0) / C.eta;
 	}
 	else if (c.brk > 0.001)
