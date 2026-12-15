@@ -13,7 +13,7 @@
  * Files are written on a worker thread; a lap that is not completed (restart, menu) is dropped.
  * With a driver's name (the party mode, -FSLapParty) the session goes to Saved/RunsParty/<session>_<driver>/ instead, which
  * Submit runs.bat never sends, and everything driven is kept: part_<n>_<what>.csv and .run.json hold an unfinished lap
- * ("unfinished"), the way to the line ("outlap") or driving without a lap ("drive").
+ * ("unfinished") or the way to the line ("outlap"). Free roam and Erlangen are not saved in the party mode.
  * Saved/ is not in git, so updating (Update FS Lap.bat) keeps the laps; Submit runs.bat sends them to the shared repository.
  */
 class FFSLapLog
@@ -39,7 +39,7 @@ private:
 	size_t SeenLaps = 0;
 	FString Session, ModeName, Setup, ReferenceJson, KernelName, LastFile, Version, DriverName;
 	HoMoLap::LapResult Part{};   // the lap being driven as of the last sample, for FlushPart
-	bool bPartLap = false;       // Rows hold a timed lap, not the way to the line or free driving
+	bool bPartLap = false;       // Rows hold a timed lap, not the way to the line
 	int32 Parts = 0;
 	TArray<TFuture<void>> Writing;
 };

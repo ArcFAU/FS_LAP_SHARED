@@ -506,7 +506,10 @@ void AFSLapVehiclePawn::StartRace(HoMoLap::Mode NewMode, int32 NewMap, bool bNew
 		LogMode += FString(TEXT("_")) + UTF8_TO_TCHAR(MapTrack(Map).id);
 	}
 	Log.End(*Simulation);
-	Log.Begin(*LogMode, SetupJson(), ReferenceJson(), KernelName(NewMode), Driver);
+	if (!bParty || IsPartySaved(NewMode))
+	{
+		Log.Begin(*LogMode, SetupJson(), ReferenceJson(), KernelName(NewMode), Driver);
+	}
 	RestartSimulation(NewMode);
 	CountdownTime = 0;
 	CountdownHold = FMath::FRandRange(0.5f, 1.3f);
@@ -1347,7 +1350,7 @@ void AFSLapVehiclePawn::Confirm()
 		}
 		else
 		{
-			bParty ? AskDriver() : StartMenuRace();
+			bParty && IsPartySaved(MenuModes[MenuIndex].Mode) ? AskDriver() : StartMenuRace();
 		}
 	}
 	else if (Flow == EFSLapFlow::Paused)

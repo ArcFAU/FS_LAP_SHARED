@@ -59,7 +59,7 @@ void FFSLapLog::Sample(const HoMoLap::Simulation& Sim, const HoMoLap::Input* Hum
 	}
 	const bool bLap = Sim.IsLapActive();
 	if (Rows.Num() && (bLap != bPartLap || (bLap && Sim.CurrentLapTime() < Rows[Rows.Num() - NumColumns])
-		|| (!bLap && Rows.Num() >= 5 * 60 * 600 * NumColumns)))   // the line, the lap started again, or 5 minutes of driving without a lap
+		|| (!bLap && Rows.Num() >= 5 * 60 * 600 * NumColumns)))   // the line, the lap started again, or 5 minutes without reaching the line
 	{
 		FlushPart(Sim);
 		Rows.Reset();
@@ -84,7 +84,7 @@ void FFSLapLog::FlushPart(const HoMoLap::Simulation& Sim)
 	if (!DriverName.IsEmpty() && Rows.Num() >= 600 * NumColumns)   // a second or more
 	{
 		++Parts;
-		Flush(Sim, Part, bPartLap ? TEXT("unfinished") : (Sim.isFree || Sim.T.city ? TEXT("drive") : TEXT("outlap")));
+		Flush(Sim, Part, bPartLap ? TEXT("unfinished") : TEXT("outlap"));
 	}
 }
 

@@ -1,5 +1,5 @@
-// The party mode of AFSLapVehiclePawn (-FSLapParty, Play Party.bat): guests take turns on one PC. Every run started from the
-// menu first asks who is driving; FSLapLog then keeps everything they drive under that name in Saved/RunsParty.
+// The party mode of AFSLapVehiclePawn (-FSLapParty, Play Party.bat): guests take turns on one PC. Every hot lap, SIL or arcade run
+// from the menu first asks who is driving; FSLapLog then keeps everything they drive under that name in Saved/RunsParty.
 #include "FSLapVehiclePawn.h"
 
 #include "Engine/GameViewportClient.h"

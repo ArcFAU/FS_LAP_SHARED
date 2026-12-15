@@ -56,7 +56,7 @@ public:
 	bool GetGapToBest(double& Gap) const;   // live time against the best lap; false when there is none
 	void StartRace(HoMoLap::Mode NewMode, int32 NewMap = 0, bool bNewSil = false);
 	bool IsSil() const { return bSil; }   // the SIL mode: the hot lap with a VCU driving the motors (FSLapSil)
-	const FString& GetDriver() const { return Driver; }   // the party mode's driver; empty otherwise
+	FString GetDriver() const { return IsPartySaved(RaceMode) ? Driver : FString(); }   // the party mode's driver; empty otherwise
 	FString GetSilStatus() const { return Sil.Status(); }
 	void CycleCamera();   // chase, cockpit, hood, nose
 	float GetMotorTone() const { return MotorTone; }   // the upper gear tone in Hz, which the motor sound follows
@@ -145,7 +145,8 @@ private:
 	void UpdateWheelButtons(const TArray<float>& Axes);
 	int32 WheelButtonFor(int32 Item) const { return WheelButtons.IsValidIndex(Item) ? WheelButtons[Item] : -1; }
 	bool IsCapturingKey() const { return CaptureItem >= 0; }
-	// FSLapParty.cpp, the party mode (-FSLapParty, Play Party.bat): every run from the menu asks who is driving first
+	// FSLapParty.cpp, the party mode (-FSLapParty, Play Party.bat): a run from the menu asks who is driving first
+	static bool IsPartySaved(HoMoLap::Mode Mode) { return Mode == HoMoLap::Mode::Sim || Mode == HoMoLap::Mode::Arcade; }   // the party mode neither asks nor saves in free roam and Erlangen (owner, 2026-12-15)
 	void AskDriver();
 	void UpdateDriverPrompt();
 	void StartMenuRace();         // the menu's chosen mode and track
