@@ -16,9 +16,9 @@ Copy-Item -Force (Join-Path $Root 'tools\submit_runs.ps1') (Join-Path $Build 'to
 $Zip = Join-Path $Root "dist\FSLap-$Date-Win64.zip"
 Remove-Item -Force -ErrorAction SilentlyContinue $Zip
 # tar (Windows 10 and newer) writes zip files over 2 GB and keeps the folder layout; Compress-Archive in PowerShell 5.1 does not
-& tar.exe -a -c -f $Zip --exclude 'FSLapUE/Saved' -C $Build .
+& "$env:SystemRoot\System32\tar.exe" -a -c -f $Zip --exclude 'FSLapUE/Saved' -C $Build .
 if ($LASTEXITCODE) { throw 'tar failed' }
-$names = & tar.exe -t -f $Zip
+$names = & "$env:SystemRoot\System32\tar.exe" -t -f $Zip
 if ($names -match 'FSLapUE/Saved') { throw 'the zip contains FSLapUE/Saved' }
 foreach ($need in 'FSLapUE.exe', 'Submit runs.bat', 'tools/submit_runs.ps1')
 {

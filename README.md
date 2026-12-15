@@ -6,7 +6,7 @@ FS Lap is High Voltage Motorsports' driver-in-the-loop (DIL) simulator, built in
 
 This repository is the team's shared copy. It is updated from the development repository each time work is committed there. This document is updated with it.
 
-> Synced from development commit `f7b3095` on 2026-12-15.
+> Synced from development commit `d3124c4` on 2026-12-15.
 
 ---
 
