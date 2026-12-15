@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "../FSLapVehiclePawn.h"
 #include "AudioMixerBlueprintLibrary.h"
+#include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
@@ -44,7 +45,42 @@ namespace FSLapSliceTestLocal
 		const TCHAR* Photo = nullptr;   // a screenshot with this name at the end of the hold
 		FVector2f Mouse = FVector2f(-1, -1);   // set: the cursor moves there first (the HUD's 1080-line layout units)
 		int32 WheelButton = -1;   // set: a pretend wheel holds this button (an index into the wheel's axes) through the hold
+		const TCHAR* Text = nullptr;   // typed into what has the keyboard focus
+		bool bAutopilot = false;   // the AI drives during this step
 	};
+	// -FSLapMode=party: the party mode's prompt, then an AI lap, an unfinished one and a second driver; what it saved is checked
+	// with tools\party_results.ps1
+	const TArray<FKeyStep>& PartySteps()
+	{
+		using Pawn = AFSLapVehiclePawn;
+		const auto FlowIs = [](EFSLapFlow Flow) { return [Flow](const Pawn& C) { return C.GetFlow() == Flow; }; };
+		const auto Starts = [](const TCHAR* Name) { return [Name](const Pawn& C) { return C.GetFlow() == EFSLapFlow::Countdown && C.GetDriver() == Name; }; };
+		const FVector2f NoMouse(-1, -1);
+		static const TArray<FKeyStep> Steps = {
+			{ EKeys::Enter, 0.5, TEXT("enter in the menu asks who is driving"), FlowIs(EFSLapFlow::Driver) },
+			{ EKeys::Enter, 0.5, TEXT("no run without a name"), FlowIs(EFSLapFlow::Driver) },
+			{ EKeys::Invalid, 1.0, TEXT("a name is typed"), FlowIs(EFSLapFlow::Driver), -2, TEXT("prompt.png"), NoMouse, -1, TEXT("Test J\u00f6rg \"A/B\\\" ") },
+			{ EKeys::Enter, 0.5, TEXT("enter starts the run under the cleaned name"), Starts(TEXT("Test J\u00f6rg AB")) },
+			{ EKeys::Invalid, 5.0, TEXT("start lights finish"), FlowIs(EFSLapFlow::Race) },
+			{ EKeys::W, 2.5, TEXT("w drives: the game has the keyboard again"), [](const Pawn& C) { return C.GetSimulation()->c.vx > 5; }, -2, TEXT("driver.png") },
+			{ EKeys::Escape, 0.3, TEXT("esc pauses"), FlowIs(EFSLapFlow::Paused) },
+			{ EKeys::R, 0.3, TEXT("a restart keeps the driver and does not ask"), Starts(TEXT("Test J\u00f6rg AB")) },
+			{ EKeys::Invalid, 110.0, TEXT("the AI drives a lap and goes on"), [](const Pawn& C) { return C.GetSimulation()->laps.size() == 1 && C.GetSimulation()->CurrentLapTime() > 2; }, -2, nullptr, NoMouse, -1, nullptr, true },
+			{ EKeys::Escape, 0.3, TEXT("esc pauses"), FlowIs(EFSLapFlow::Paused) },
+			{ EKeys::M, 0.5, TEXT("m goes to the menu"), FlowIs(EFSLapFlow::Menu) },
+			{ EKeys::Enter, 0.5, TEXT("the next run asks again"), FlowIs(EFSLapFlow::Driver) },
+			{ EKeys::Escape, 0.5, TEXT("esc goes back to the menu"), FlowIs(EFSLapFlow::Menu) },
+			{ EKeys::Enter, 0.5, TEXT("asked again"), FlowIs(EFSLapFlow::Driver) },
+			{ EKeys::Enter, 0.5, TEXT("enter alone keeps the driver"), Starts(TEXT("Test J\u00f6rg AB")) },
+			{ EKeys::Escape, 0.3, TEXT("esc pauses"), FlowIs(EFSLapFlow::Paused) },
+			{ EKeys::M, 0.5, TEXT("m goes to the menu"), FlowIs(EFSLapFlow::Menu) },
+			{ EKeys::Enter, 0.5, TEXT("the next guest is asked"), FlowIs(EFSLapFlow::Driver) },
+			{ EKeys::Invalid, 0.5, TEXT("typing replaces the last driver"), FlowIs(EFSLapFlow::Driver), -2, nullptr, NoMouse, -1, TEXT("Test Anna") },
+			{ EKeys::Enter, 0.5, TEXT("the second driver starts"), Starts(TEXT("Test Anna")) },
+			{ EKeys::Invalid, 12.0, TEXT("the AI drives, and the game quits during the run"), FlowIs(EFSLapFlow::Race), -2, nullptr, NoMouse, -1, nullptr, true },
+		};
+		return Steps;
+	}
 	const TArray<FKeyStep>& KeySteps()
 	{
 		using Pawn = AFSLapVehiclePawn;
@@ -229,7 +265,7 @@ void UFSLapSliceTest::Finish(AFSLapVehiclePawn* Car)
 void UFSLapSliceTest::TickKeys(APlayerController* Player, AFSLapVehiclePawn* Car, double Now)
 {
 	using namespace FSLapSliceTestLocal;
-	const TArray<FKeyStep>& Steps = KeySteps();
+	const TArray<FKeyStep>& Steps = ModeName == TEXT("party") ? PartySteps() : KeySteps();
 	if (KeyIndex >= Steps.Num())
 	{
 		KeyReport += FString::Printf(TEXT("%d steps, %d failed\nvehicle_model=%s\n"), Steps.Num(), KeyFailures, *Car->KernelName(Car->GetRaceMode()));
@@ -250,8 +286,20 @@ void UFSLapSliceTest::TickKeys(APlayerController* Player, AFSLapVehiclePawn* Car
 		}
 		if (Step.Key.IsValid() && !bAxis)
 		{
-			Player->InputKey(FInputKeyEventArgs::CreateSimulated(Step.Key, IE_Pressed, 1.0f));
+			if (Car->GetFlow() == EFSLapFlow::Driver)   // the prompt is a Slate text box
+			{
+				FSlateApplication::Get().ProcessKeyDownEvent(FKeyEvent(Step.Key, FModifierKeysState(), 0, false, 0, 0));
+			}
+			else
+			{
+				Player->InputKey(FInputKeyEventArgs::CreateSimulated(Step.Key, IE_Pressed, 1.0f));
+			}
 		}
+		for (const TCHAR* Char = Step.Text; Char && *Char; ++Char)
+		{
+			FSlateApplication::Get().ProcessKeyCharEvent(FCharacterEvent(*Char, FModifierKeysState(), 0, false));
+		}
+		Car->bAutopilot = Step.bAutopilot;
 		Car->TestWheelButton = Step.WheelButton;
 		bKeyDown = true;
 		KeyTime = Now;
@@ -269,7 +317,7 @@ void UFSLapSliceTest::TickKeys(APlayerController* Player, AFSLapVehiclePawn* Car
 		KeyFailures += bOk ? 0 : 1;
 		if (Step.Photo)
 		{
-			FScreenshotRequest::RequestScreenshot(OutputDir() / Step.Photo, false, false);
+			FScreenshotRequest::RequestScreenshot(OutputDir() / Step.Photo, Car->GetFlow() == EFSLapFlow::Driver, false);   // with the UI: the prompt is a Slate text box
 		}
 		KeyReport += FString::Printf(TEXT("%s  %s  (%.0f fps, vx %.1f m/s)\n"), bOk ? TEXT("PASS") : TEXT("FAIL"), Step.Name, KeyFrames / FMath::Max(Now - KeyTime, 1e-3), Car->GetSimulation()->c.vx);
 		if (bAxis)
@@ -350,7 +398,7 @@ void UFSLapSliceTest::Tick(float DeltaTime)
 		{
 			PhaseStart = Now;   // shaders still compiling: the numbers would mean nothing yet
 		}
-		else if (Now - PhaseStart >= 15.0 && ModeName == TEXT("keys"))
+		else if (Now - PhaseStart >= 15.0 && (ModeName == TEXT("keys") || ModeName == TEXT("party")))
 		{
 			Phase = EPhase::Keys;
 		}

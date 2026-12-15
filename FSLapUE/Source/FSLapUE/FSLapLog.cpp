@@ -23,11 +23,13 @@ namespace
 	}
 }
 
-void FFSLapLog::Begin(const FString& Mode, const FString& SetupJson, const FString& Reference, const FString& Kernel)
+void FFSLapLog::Begin(const FString& Mode, const FString& SetupJson, const FString& Reference, const FString& Kernel, const FString& Driver)
 {
+	DriverName = Driver;
+	Parts = 0;
 	KernelName = Kernel;
 	Rows.Reset();
-	Session = FDateTime::Now().ToString(TEXT("%Y-%m-%d_%H%M%S")) + TEXT("_") + Mode;
+	Session = FDateTime::Now().ToString(TEXT("%Y-%m-%d_%H%M%S")) + TEXT("_") + Mode + (Driver.IsEmpty() ? FString() : TEXT("_") + Driver);
 	ModeName = Mode;
 	Setup = SetupJson;
 	ReferenceJson = Reference;
@@ -55,25 +57,60 @@ void FFSLapLog::Sample(const HoMoLap::Simulation& Sim, const HoMoLap::Input* Hum
 		Rows.Reset();
 		SeenLaps = Sim.laps.size();
 	}
-	if (!Sim.IsLapActive() || (Rows.Num() && Sim.CurrentLapTime() < Rows[Rows.Num() - NumColumns]))
+	const bool bLap = Sim.IsLapActive();
+	if (Rows.Num() && (bLap != bPartLap || (bLap && Sim.CurrentLapTime() < Rows[Rows.Num() - NumColumns])
+		|| (!bLap && Rows.Num() >= 5 * 60 * 600 * NumColumns)))   // the line, the lap started again, or 5 minutes of driving without a lap
 	{
-		Rows.Reset();   // out lap, or the lap started again
-		if (!Sim.IsLapActive())
-		{
-			return;
-		}
+		FlushPart(Sim);
+		Rows.Reset();
+	}
+	bPartLap = bLap;
+	if (!bLap && DriverName.IsEmpty())
+	{
+		return;
 	}
 	const HoMoLap::Car& C = Sim.c;
-	const double Row[NumColumns] = { Sim.CurrentLapTime(), Sim.LapProgress(), C.x, C.y, C.h, C.vx, C.vy, FMath::Sqrt(C.vx * C.vx + C.vy * C.vy), C.r, C.ax, C.ay,
+	const double Time = bLap ? Sim.CurrentLapTime() : Rows.Num() / NumColumns * HoMoLap::DT;
+	const double Pen = bLap ? Sim.CurrentLapPenalty() : 0;
+	Part = { static_cast<int>(Sim.laps.size()) + (bLap ? 1 : 0), Time + Pen, Time, Pen, 0, 0, false, bLap ? Sim.CurrentLapCones() : 0, bLap ? Sim.CurrentLapOffCourse() : 0 };
+	const double Row[NumColumns] = { Time, Sim.LapProgress(), C.x, C.y, C.h, C.vx, C.vy, FMath::Sqrt(C.vx * C.vx + C.vy * C.vy), C.r, C.ax, C.ay,
 		Human ? Human->steer : C.st, C.st, C.delta, C.thr, C.brk, Human && Human->hb ? 1.0 : 0.0, C.power / 1000.0, C.lat,
 		C.slipF ? 1.0 : 0.0, C.slipR ? 1.0 : 0.0, C.grass ? 1.0 : 0.0 };
 	Rows.Append(Row, NumColumns);
 }
 
-void FFSLapLog::Flush(const HoMoLap::Simulation& Sim, const HoMoLap::LapResult& Lap)
+void FFSLapLog::FlushPart(const HoMoLap::Simulation& Sim)
 {
-	const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Runs") / Session);
-	const FString Base = Folder / FString::Printf(TEXT("lap_%02d"), Lap.n);
+	if (!DriverName.IsEmpty() && Rows.Num() >= 600 * NumColumns)   // a second or more
+	{
+		++Parts;
+		Flush(Sim, Part, bPartLap ? TEXT("unfinished") : (Sim.isFree || Sim.T.city ? TEXT("drive") : TEXT("outlap")));
+	}
+}
+
+void FFSLapLog::End(const HoMoLap::Simulation& Sim)
+{
+	if (!Session.IsEmpty())
+	{
+		FlushPart(Sim);
+	}
+	Rows.Reset();
+	Session.Empty();
+}
+
+void FFSLapLog::WaitUntilWritten()
+{
+	for (TFuture<void>& File : Writing)
+	{
+		File.Wait();
+	}
+	Writing.Reset();
+}
+
+void FFSLapLog::Flush(const HoMoLap::Simulation& Sim, const HoMoLap::LapResult& Lap, const FString& Status)
+{
+	const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / (DriverName.IsEmpty() ? TEXT("Runs") : TEXT("RunsParty")) / Session);
+	const FString Base = Folder / (Status == TEXT("finished") ? FString::Printf(TEXT("lap_%02d"), Lap.n) : FString::Printf(TEXT("part_%02d_%s"), Parts, *Status));
 	LastFile = Base + TEXT(".csv");
 	// the track's curvature at each logged point, for the run format
 	TArray<double> Curvature;
@@ -92,10 +129,12 @@ void FFSLapLog::Flush(const HoMoLap::Simulation& Sim, const HoMoLap::LapResult& 
 		*(FCStringAnsi::Strcmp(T.id, "fsg") == 0 ? FString(TEXT("A_FSGend_3.mat")) : FString(UTF8_TO_TCHAR(T.name))), TrackLength);
 	const FString Result = FString::Printf(TEXT("{\"lap\": %d, \"time_s\": %.4f, \"rawTime_s\": %.4f, \"penalty_s\": %.1f, \"split1_s\": %.4f, \"split2_s\": %.4f, \"valid\": %s, \"cones\": %d, \"offCourse\": %d}"),
 		Lap.n, Lap.time, Lap.raw, Lap.pen, Lap.split1, Lap.split2, Lap.valid ? TEXT("true") : TEXT("false"), Lap.cones, Lap.offCourse);
+	const FString DriverJson = DriverName.IsEmpty() ? FString() : FString::Printf(TEXT("\"driver\": \"%s\", \"status\": \"%s\", "), *DriverName, *Status);   // the prompt takes no quotes or backslashes
 	const FString Mode = ModeName, SetupJson = Setup, Reference = ReferenceJson.IsEmpty() ? TEXT("null") : ReferenceJson;
 	const double LapTime = Lap.raw;   // the official time, without penalties: the last row is the step that crossed the line
 	// the strings are built and written on a worker thread: a lap is about 50,000 rows
-	Async(EAsyncExecution::ThreadPool, [Rows = Rows, Curvature = MoveTemp(Curvature), Folder, Base, Header, Result, Mode, SetupJson, Reference, LapTime]()
+	Writing.RemoveAll([](const TFuture<void>& File) { return File.IsReady(); });
+	Writing.Add(Async(EAsyncExecution::ThreadPool, [Rows = Rows, Curvature = MoveTemp(Curvature), Folder, Base, Header, Result, DriverJson, Mode, SetupJson, Reference, LapTime]()
 	{
 		const int32 Count = Rows.Num() / NumColumns;
 		FString Csv = FString(Columns) + TEXT("\n");
@@ -134,9 +173,9 @@ void FFSLapLog::Flush(const HoMoLap::Simulation& Sim, const HoMoLap::LapResult& 
 			+ TEXT("\"lap\": {\"distance_m\": ") + Array(Rows, 1, Every, 3) + TEXT(", \"time_s\": ") + Array(Rows, 0, Every, 4)
 			+ TEXT(", \"speed_mps\": ") + Array(Rows, 7, Every, 4) + TEXT(", \"curvature_1pm\": ") + CurvatureArray
 			+ TEXT(", \"lateralAcceleration_mps2\": ") + Array(Rows, 10, Every, 4, -1.0) + TEXT("}, ")
-			+ TEXT("\"fslap\": {\"mode\": \"") + Mode + TEXT("\", \"result\": ") + Result + TEXT(", \"setup\": ") + SetupJson
+			+ TEXT("\"fslap\": {\"mode\": \"") + Mode + TEXT("\", ") + DriverJson + TEXT("\"result\": ") + Result + TEXT(", \"setup\": ") + SetupJson
 			+ TEXT(", \"reference\": ") + Reference + TEXT(", \"sampleRate_Hz\": 100, \"channels\": {") + Channels + TEXT("}}}");
 		FFileHelper::SaveStringToFile(Csv, *(Base + TEXT(".csv")));
-		FFileHelper::SaveStringToFile(Json, *(Base + TEXT(".run.json")));
-	});
+		FFileHelper::SaveStringToFile(Json, *(Base + TEXT(".run.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);   // a name like Jörg would make it UTF-16
+	}));
 }

@@ -505,15 +505,30 @@ void AFSLapVehiclePawn::StartRace(HoMoLap::Mode NewMode, int32 NewMap, bool bNew
 	{
 		LogMode += FString(TEXT("_")) + UTF8_TO_TCHAR(MapTrack(Map).id);
 	}
-	Log.Begin(*LogMode, SetupJson(), ReferenceJson(), KernelName(NewMode));
+	Log.End(*Simulation);
+	Log.Begin(*LogMode, SetupJson(), ReferenceJson(), KernelName(NewMode), Driver);
 	RestartSimulation(NewMode);
 	CountdownTime = 0;
 	CountdownHold = FMath::FRandRange(0.5f, 1.3f);
 	Flow = NewMode == HoMoLap::Mode::Free ? EFSLapFlow::Race : EFSLapFlow::Countdown;
 }
 
+void AFSLapVehiclePawn::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (Simulation)
+	{
+		Log.End(*Simulation);
+	}
+	Log.WaitUntilWritten();
+	Super::EndPlay(Reason);
+}
+
 void AFSLapVehiclePawn::EnterMenu()
 {
+	if (Simulation)
+	{
+		Log.End(*Simulation);
+	}
 	Map = ChosenMap;
 	bSil = false;
 	Sil.Close();
@@ -527,6 +542,7 @@ void AFSLapVehiclePawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UpdateKeyCapture();
+	UpdateDriverPrompt();
 	FFSLapLts::FLap LtsLap;
 	if (Lts.Poll(LtsLap))
 	{
@@ -613,7 +629,7 @@ void AFSLapVehiclePawn::Tick(float DeltaSeconds)
 		{
 			UpdateReplay(DeltaSeconds);
 		}
-		else if (Flow != EFSLapFlow::Paused && Flow != EFSLapFlow::Setup && Flow != EFSLapFlow::Wheel && Flow != EFSLapFlow::Settings)
+		else if (Flow != EFSLapFlow::Paused && Flow != EFSLapFlow::Setup && Flow != EFSLapFlow::Wheel && Flow != EFSLapFlow::Settings && Flow != EFSLapFlow::Driver)
 		{
 			FixedAccumulator = FMath::Min(FixedAccumulator + DeltaSeconds, 0.1);
 			while (FixedAccumulator >= HoMoLap::DT)
@@ -1331,7 +1347,7 @@ void AFSLapVehiclePawn::Confirm()
 		}
 		else
 		{
-			StartRace(MenuModes[MenuIndex].Mode, ChosenMap, MenuModes[MenuIndex].bSil);
+			bParty ? AskDriver() : StartMenuRace();
 		}
 	}
 	else if (Flow == EFSLapFlow::Paused)
@@ -1347,6 +1363,11 @@ void AFSLapVehiclePawn::Confirm()
 	{
 		WheelNext();
 	}
+}
+
+void AFSLapVehiclePawn::StartMenuRace()
+{
+	StartRace(MenuModes[MenuIndex].Mode, ChosenMap, MenuModes[MenuIndex].bSil);
 }
 
 bool AFSLapVehiclePawn::IsWheelSetUp() const

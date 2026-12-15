@@ -610,7 +610,7 @@ void AFSLapHUD::DrawHUD()
 	ScreenH = 1080.0f;
 	const float DeltaSeconds = GetWorld()->GetDeltaSeconds();
 	const EFSLapFlow Flow = Vehicle->GetFlow();
-	ON_SCOPE_EXIT { UpdateMouse(*Vehicle, Flow == EFSLapFlow::Menu || Flow == EFSLapFlow::Setup || Flow == EFSLapFlow::Settings || Flow == EFSLapFlow::Wheel || Flow == EFSLapFlow::Paused); };
+	ON_SCOPE_EXIT { UpdateMouse(*Vehicle, Flow == EFSLapFlow::Menu || Flow == EFSLapFlow::Setup || Flow == EFSLapFlow::Settings || Flow == EFSLapFlow::Wheel || Flow == EFSLapFlow::Paused || Flow == EFSLapFlow::Driver); };
 
 	if (Vehicle->GetFlow() == EFSLapFlow::Menu)
 	{
@@ -620,6 +620,11 @@ void AFSLapHUD::DrawHUD()
 	if (Vehicle->GetFlow() == EFSLapFlow::Setup || Vehicle->GetFlow() == EFSLapFlow::Settings)
 	{
 		DrawSetup(*Vehicle);
+		return;
+	}
+	if (Vehicle->GetFlow() == EFSLapFlow::Driver)   // the prompt itself is a Slate text box (FSLapParty.cpp)
+	{
+		Box(0, 0, ScreenW, ScreenH, Ink);
 		return;
 	}
 	if (Vehicle->GetFlow() == EFSLapFlow::Wheel)
@@ -678,6 +683,10 @@ void AFSLapHUD::DrawHUD()
 		Slant(ScreenW / 2 - 458, 226, 10, BannerH, MessageColor, 24);
 		Label(MessageTitle, ScreenW / 2, 238, bMessageSmall ? 46 : 86, MessageColor, true, true);
 		Label(MessageSub, ScreenW / 2, bMessageSmall ? 298 : 342, 24, Paper, true, true);
+	}
+	if (!Vehicle->GetDriver().IsEmpty())   // the party mode: whose run this is, so a wrong name is noticed
+	{
+		Label(TEXT("DRIVER  ") + Vehicle->GetDriver(), ScreenW / 2, 44, 24, Gold, true, true);
 	}
 	if (Vehicle->IsSil())   // which VCU drives the motors and the inverters' states, or what is missing
 	{

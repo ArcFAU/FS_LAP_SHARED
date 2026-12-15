@@ -17,7 +17,7 @@ class UCameraComponent;
 class UInstancedStaticMeshComponent;
 class UStaticMeshComponent;
 
-enum class EFSLapFlow : uint8 { Menu, Setup, Countdown, Race, Paused, Replay, Wheel, Settings };   // Wheel: the steering wheel setup, from the setup screen; Settings: display, sound and keys, from the menu
+enum class EFSLapFlow : uint8 { Menu, Setup, Countdown, Race, Paused, Replay, Wheel, Settings, Driver };   // Wheel: the steering wheel setup, from the setup screen; Settings: display, sound and keys, from the menu; Driver: who is driving, before a run of the party mode
 
 // The driving actions whose key the settings screen can change (the order of its key rows and of the saved keys).
 namespace EFSLapKey { enum Type { Throttle, Brake, SteerLeft, SteerRight, Handbrake, Reset, Camera, Pause, Replay, Menu, Map, Count }; }   // new ones last: saved keys are by index
@@ -32,6 +32,7 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
 	const HoMoLap::Simulation* GetSimulation() const { return Simulation.Get(); }
@@ -55,6 +56,7 @@ public:
 	bool GetGapToBest(double& Gap) const;   // live time against the best lap; false when there is none
 	void StartRace(HoMoLap::Mode NewMode, int32 NewMap = 0, bool bNewSil = false);
 	bool IsSil() const { return bSil; }   // the SIL mode: the hot lap with a VCU driving the motors (FSLapSil)
+	const FString& GetDriver() const { return Driver; }   // the party mode's driver; empty otherwise
 	FString GetSilStatus() const { return Sil.Status(); }
 	void CycleCamera();   // chase, cockpit, hood, nose
 	float GetMotorTone() const { return MotorTone; }   // the upper gear tone in Hz, which the motor sound follows
@@ -143,6 +145,10 @@ private:
 	void UpdateWheelButtons(const TArray<float>& Axes);
 	int32 WheelButtonFor(int32 Item) const { return WheelButtons.IsValidIndex(Item) ? WheelButtons[Item] : -1; }
 	bool IsCapturingKey() const { return CaptureItem >= 0; }
+	// FSLapParty.cpp, the party mode (-FSLapParty, Play Party.bat): every run from the menu asks who is driving first
+	void AskDriver();
+	void UpdateDriverPrompt();
+	void StartMenuRace();         // the menu's chosen mode and track
 	void ClearEffects();
 	void ReplayPressed();
 	void MakeSounds();
@@ -260,6 +266,11 @@ private:
 	int32 CaptureItem = -1;    // the action whose key row waits for a key press
 	bool bCaptureFresh = false;   // the ENTER that started the capture is still down this frame
 	FString KeyMessage;        // why the last key was refused
+	const bool bParty = FParse::Param(FCommandLine::Get(), TEXT("FSLapParty"));
+	FString Driver;
+	TSharedPtr<class SWidget> DriverPrompt;         // on screen in the Driver flow
+	TSharedPtr<class SEditableTextBox> DriverBox;
+	TOptional<bool> DriverAnswer;                   // set by the prompt: true ENTER, false ESC; the next frame acts on it
 	bool bDriverAssist = true;
 	bool bAssistChosen = false;   // the driver changed it: a steering wheel no longer switches it off
 	const bool bTestRun = FCString::Stristr(FCommandLine::Get(), TEXT("FSLapMode=")) != nullptr;   // FSLapSliceTest drives: with the default keys, and it must not change the owner's

@@ -6,7 +6,7 @@ FS Lap is High Voltage Motorsports' driver-in-the-loop (DIL) simulator, built in
 
 This repository is the team's shared copy. It is updated from the development repository each time work is committed there. This document is updated with it.
 
-> Synced from development commit `d3124c4` on 2026-12-15.
+> Synced from development commit `5dffc3c` on 2026-12-15.
 
 ---
 
@@ -460,6 +460,7 @@ Ask the simulator's maintainer if you need any of these.
 
 Newest first.
 
+- **2026-12-15, night (party mode):** started with `-FSLapParty` (`"Play FS Lap.bat" -FSLapParty`), the game asks who is driving before every run from the menu and keeps everything driven, also unfinished laps, under that name in `FSLapUE\Saved\RunsParty`. `Submit runs.bat` does not send that folder. `tools\party_results.ps1` lists each driver's best lap. Not in the v2026-12-15b zip.
 - **2026-12-15, evening (a second team driver's feedback):**
   - **Driver assist** is off by default when a steering wheel is set up. Laps without it keep their own best times.
   - **Force feedback on FS Lap's own model too,** and no more dead wheel past the grip limit: the wheel still goes lighter there, but keeps pulling to the centre up to full lock.
