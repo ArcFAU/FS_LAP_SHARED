@@ -6,7 +6,7 @@ FS Lap is High Voltage Motorsports' driver-in-the-loop (DIL) simulator, built in
 
 This repository is the team's shared copy. It is updated from the development repository each time work is committed there. This document is updated with it.
 
-> Synced from development commit `cf6fcaa` on 2026-12-16.
+> Synced from development commit `6592bed` on 2026-12-16.
 
 ---
 
@@ -180,7 +180,7 @@ The wheel steers the car without any smoothing; the keys and the gamepad are smo
 
 - **Model:** a single-track (bicycle) model at 600 Hz with load transfer, a tyre grip envelope (peak μ at 600 N, load sensitivity, peak slip angle), aero downforce and drag with an aero balance, four motors with a system power limit, brake balance, roll-stiffness distribution and torque vectoring. In Hot lap, driver assists (brake, traction and steering help) can be switched on or off in the setup; laps with and without them are kept apart.
 - **Where it comes from:** it is a port of the team's HoMo-LAP lap simulator (web, MATLAB and Simulink versions). The C++ core in `FSLapUE/Plugins/HoMoLapPhysics` has no Unreal types and builds on its own (`tools/physics_test`).
-- **Check:** the built-in AI driver laps the FSG endurance track in **77.405 s** with the stock car. This is checked on every change (`tools/validate.ps1`). The stored LTS reference lap is 75.06 s and is shown in the HUD. The complete LTS (single-track) gives 74.952 s for the stock car (section 4a).
+- **Check:** the built-in AI driver laps the FSG endurance track in **77.405 s** with the stock car. This is checked on every change (`tools/validate.ps1`). The stored LTS reference lap is 75.06 s and is shown in the HUD; it follows the centreline and corners at 13.9 m/s² at most, so good drivers beat it by up to 18 s (`tools\logs\README.md`, finding 8). The complete LTS (single-track) gives 74.952 s for the stock car (section 4a).
 - **Data:** vehicle parameters of the τ (vehicle-params), the LTS vehicle file, and CFD aero packages.
 
 **Setup parameters (setup screen):** aero package, downforce ClA, drag CdA, aero balance, car mass, driver mass, front weight share, CoG height, system power limit, motor torque (each of 4), gear ratio, peak μ at 600 N, load sensitivity exponent, peak slip angle, brake balance (50–85 % front), maximum brake force, drive torque shift to the front (−60 to +60 %, on top of the split by axle load; not on the ADTM), front roll-stiffness share, torque-vectoring authority, steering lock, and the driver assists. **R** restores the stock car.
@@ -412,6 +412,7 @@ All tests run from PowerShell in the repository root. Close the Unreal Editor fi
 | `data\physics_test\ailap.exe events` (after `run.bat`) | The AI on every event track after FSG without Unreal: a valid lap at stock power and a clean one at a Tau endurance's power. |
 | `tools\slice_test.ps1 -Mode keys` | Presses every key through the game and checks what each did, the mouse in the menus, the key rebinding with a pretend wheel's button, the track row, and the window and resolution settings included (108 steps). Each line also reports the frame rate and the car's speed. |
 | `python tools\logs\validate.py` | Compares the car's logged test days with both vehicle models: standing starts, powertrain, braking, grip against speed, the FSG endurance. Needs the logs and the DBC; see `tools\logs\README.md` for the setup and the findings. |
+| `python tools\logs\lap_gap.py <lap>.run.json` | Why a driven FSG lap is faster than the LTS lap: the driver's line or the grip used. Needs `validate.py` run once. Result: `tools\logs\README.md`, finding 8. |
 | `tools\slice_test.ps1 -Mode lts` | Has the real LTS compute the single-track reference for the stock car (needs MATLAB, section 4a), then lets the AI drive a hot lap against it. Checks the reference (`reference=LTS 1-track 74.952`) and the lap files (`lap_log=`). |
 | `tools\physics_test\adtm.bat` | The ADTM in the game's core without Unreal: the AI laps the FSG track (77.620 s), the car is moved and must carry on, and a free-roam standing start (0–100 km/h in 2.185 s, with the assists on). The steering torque must pull back towards the centre most of the time. The setup must reach the ADTM: 40 kg more and 75 % motor torque both slow the standing start (2.418 s and 2.402 s). A wheel with **Wheel rotation** set must steer 1:1. It must run faster than real time. Needs the generated code. |
 | `tools\slice_test.ps1 -Mode adtm` | The in-game hot lap with the ADTM as the vehicle model (`vehicle_model=ADTM ...`). Add `-Adtm` to any other mode to run it with the ADTM. |

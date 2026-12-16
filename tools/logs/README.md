@@ -20,6 +20,7 @@ It prints the tables below and writes them to `data\logs\validation.md`. The fir
 |---|---|
 | `asc_decode.py` | Decodes one Vector `.asc` log with the DBC into a NumPy file: IMU, steering angle, brake pressures, pedal, the four inverters, DC link and battery current. `python tools\logs\asc_decode.py <log.asc>` |
 | `sim_accel.cpp`, `.bat` | The simulator's side: a standing start and full braking, circles at fixed steering angles (the grip limit against speed) and the AI's lap, for both vehicle models. `sim_accel.exe [Pmax_kW Tm_Nm]` |
+| `lap_gap.py` | Splits the time between a driven FSG lap and the LTS lap into the driver's line and the grip used (finding 8). `python tools\logs\lap_gap.py <lap_NN.run.json or .gz>` |
 | `validate.py` | Finds the standing starts, limits and laps in the logs and prints them next to the simulator's numbers. |
 
 ## What the logs contain
@@ -105,6 +106,28 @@ Measured once by hand from the logs (not yet part of `validate.py`): at 3–8 m/
 
 - The logged steering angle is positive to the right.
 - On the skidpad (radius 8.75 m as driven) the steering wheel angle grows from 41° at 5 m/s² to 54° at 17 m/s²: about 1.1° per m/s² at the wheel, 0.29° per m/s² at the road. That is the car's understeer gradient there; the simulator's has not been measured the same way yet.
+
+### 8. Why drivers beat the LTS lap by 18 s (2026-12-16)
+
+The fastest clean team lap on the ADTM is 57.02 s (Alex M., 2026-12-15, `runs` branch of the shared repository); the stored LTS lap is 75.06 s. `lap_gap.py` drives a point mass over the centreline and over the driver's own line with several grip limits. On the driver's line with the ADTM's limits it gives 56.9 s.
+
+| Limits | Centreline | Driver's line |
+|---|---|---|
+| Cornering 13.9 m/s², the LTS lap's level | 71.3 s | 63.4 s |
+| Cornering 16.6 m/s², the car on the skidpad | 66.5 s | 59.3 s |
+| The same, braking at 12 m/s² as in the logs | 68.6 s | 61.2 s |
+| The ADTM's own limits | 64.6 s | 56.9 s |
+
+| Share of the 18.0 s | |
+|---|---|
+| The line: the LTS lap follows the centreline, drivers cut the corners (median corner radius 12.5 m instead of 9.6 m) | about 7.7 s |
+| Cornering at 16.6 instead of 13.9 m/s²: the car reached 16.3–16.6 on the skidpad | about 4.8 s |
+| The LTS lap's other limits (it stays slower than the point mass at the same cornering) | about 3.7 s |
+| The ADTM's cornering above 16.6 m/s², which no log confirms | about 2 s |
+
+- The shares depend a little on the order and on how the curvature is smoothed: about ±1 s each.
+- Braking is the other unconfirmed part: 12 m/s² instead of the ADTM's limit costs another 2 s.
+- So most of the gap is the reference lap, not the simulator: the LTS lap is not a target for drivers. About 4 s of the pace (57 against 61 s) rests on grip and braking that no log confirms.
 
 ## What this says about the simulator
 
