@@ -6,7 +6,7 @@ FS Lap is High Voltage Motorsports' driver-in-the-loop (DIL) simulator, built in
 
 This repository is the team's shared copy. It is updated from the development repository each time work is committed there. This document is updated with it.
 
-> Synced from development commit `6592bed` on 2026-12-16.
+> Synced from development commit `c5af109` on 2026-12-17.
 
 ---
 
@@ -391,7 +391,7 @@ VERSION.txt                       the FS Lap version (written by the sync); the 
 
 The main classes:
 - **`AFSLapVehiclePawn`:** runs the 600 Hz simulation, input, menus, cameras, sound, effects, replay and saving best laps.
-- **`AFSLapHUD`:** draws the HUD and menus.
+- **`AFSLapHUD`:** draws the HUD and menus, with the colours and fonts of `FSLapStyle.h` (the team's design system).
 - **`FFSLapWheel`:** reads DirectInput wheels. It searches for them on a worker thread.
 - **`FFSLapLts`:** sends LTS jobs to a MATLAB worker through a file queue and reads the results.
 - **`FFSLapLog`:** records each lap and writes the CSV and run files on a worker thread.
@@ -461,6 +461,7 @@ Ask the simulator's maintainer if you need any of these.
 
 Newest first.
 
+- **2026-12-17 (the team's look):** the menus, the HUD and the name prompt follow High Voltage Motorsports' design system: Montserrat and Michroma, near-black panels, square corners, one red. The timing colours changed: **white** = faster, **red** = slower or invalid, a **dark red band** = penalty. The old green, gold and purple are gone; the gold ghost car stays. Colours and fonts are in `FSLapStyle.h`, the font files with their open licences in `Content/FS/Fonts`.
 - **2026-12-15, night (party mode):** started with `-FSLapParty` (`"Play FS Lap.bat" -FSLapParty`), the game asks who is driving before every hot lap, SIL or arcade run from the menu and keeps everything driven, also unfinished laps, under that name in `FSLapUE\Saved\RunsParty`. `Submit runs.bat` does not send that folder. `tools\party_results.ps1` lists each driver's best lap. Free roam and Erlangen are not saved in this mode. Not in the v2026-12-15b zip.
 - **2026-12-15, evening (a second team driver's feedback):**
   - **Driver assist** is off by default when a steering wheel is set up. Laps without it keep their own best times.

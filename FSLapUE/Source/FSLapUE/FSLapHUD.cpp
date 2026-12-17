@@ -6,27 +6,21 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "FSLapStyle.h"
 #include "FSLapVehiclePawn.h"
+#include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/ScopeExit.h"
+#include "Rendering/SlateRenderer.h"
 
 #include <algorithm>
 #include <cmath>
 
+using namespace FSLapStyle;
+
 namespace
 {
-	FLinearColor Hex(uint8 R, uint8 G, uint8 B, float A = 1.0f)
-	{
-		FLinearColor Color = FLinearColor::FromSRGBColor(FColor(R, G, B));
-		Color.A = A;
-		return Color;
-	}
-
-	// the web game's palette
-	const FLinearColor Paper = Hex(0xf3, 0xf1, 0xea), Muted = Hex(0xa6, 0xad, 0xb5), Signal = Hex(0xe8, 0x20, 0x2a), Gold = Hex(0xff, 0xc8, 0x3d), Fast = Hex(0x3d, 0xdc, 0x84), Best = Hex(0xb4, 0x6c, 0xff);
-	const FLinearColor Ink = Hex(0x0b, 0x0d, 0x0f, 0.64f), Chip = Hex(0x22, 0x26, 0x2b, 0.9f);
-
 	FString LapTime(double T)
 	{
 		const int32 Minutes = FMath::FloorToInt32(T / 60);
@@ -39,13 +33,56 @@ namespace
 	}
 }
 
-void AFSLapHUD::Label(const FString& Text, float X, float Y, float Size, const FLinearColor& Color, bool bBold, bool bCentre)
+float AFSLapHUD::TextWidth(const FString& Text, float Size, EFont Face) const
 {
-	const FSlateFontInfo Info(Font, FMath::Max(1, FMath::RoundToInt32(Size * S)), bBold ? FName(TEXT("Bold")) : FName(TEXT("Regular")));
-	FCanvasTextItem Item(FVector2D(X * S, Y * S), FText::FromString(Text), Info, Color);
-	Item.bCentreX = bCentre;
-	Item.EnableShadow(FLinearColor(0, 0, 0, 0.55f));
+	const FSlateFontInfo Info = Font(Face, FMath::Max(1, FMath::RoundToInt32(Size * S)));
+	return FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Text, Info).X / S + Spacing(Size, Face) * FMath::Max(Text.Len() - 1, 0);
+}
+
+float AFSLapHUD::Spacing(float Size, EFont Face)
+{
+	const float Em = Face == EFont::Head || Face == EFont::Punch ? -0.03f : (Face == EFont::Tech ? 0.08f : 0.0f);
+	return Em * Size * 96 / 72;   // font sizes are points
+}
+
+void AFSLapHUD::Label(const FString& Text, float X, float Y, float Size, const FLinearColor& Color, EFont Face, bool bCentre)
+{
+	if (bCentre)
+	{
+		X -= TextWidth(Text, Size, Face) / 2;
+	}
+	FCanvasTextItem Item(FVector2D(X * S, Y * S), FText::FromString(Text), Font(Face, FMath::Max(1, FMath::RoundToInt32(Size * S))), Color);
+	Item.Font = CanvasFont;   // the canvas asks a font asset how to draw; the letters come from the file above
+	Item.HorizSpacingAdjust = Spacing(Size, Face) * S;
+	if (Color.GetLuminance() > 0.1f)   // light text can stand on a bright sky
+	{
+		Item.EnableShadow(FLinearColor(0, 0, 0, 0.55f));
+	}
 	Canvas->DrawItem(Item);
+}
+
+void AFSLapHUD::Headline(const FString& Text, const FString& Punch, float X, float Y, float Size, const FLinearColor& PunchColor, bool bCentre)
+{
+	const float Gap = Text.IsEmpty() || Punch.IsEmpty() ? 0 : Size * 0.34f, Width = TextWidth(Text, Size, EFont::Head);
+	if (bCentre)
+	{
+		X -= (Width + Gap + TextWidth(Punch, Size, EFont::Punch)) / 2;
+	}
+	Label(Text, X, Y, Size, White, EFont::Head);
+	Label(Punch, X + Width + Gap, Y, Size, PunchColor, EFont::Punch);
+}
+
+void AFSLapHUD::Digits(const FString& Text, float X, float Y, float Size, const FLinearColor& Color, EFont Face)
+{
+	const float Cell = TextWidth(TEXT("0"), Size, Face);
+	for (const TCHAR Char : Text)
+	{
+		const FString One(1, &Char);
+		const float Width = TextWidth(One, Size, Face);
+		const bool bDigit = FChar::IsDigit(Char);
+		Label(One, X + (bDigit ? (Cell - Width) / 2 : 0), Y, Size, Color, Face);
+		X += (bDigit ? Cell : Width) + Spacing(Size, Face);
+	}
 }
 
 void AFSLapHUD::Box(float X, float Y, float W, float H, const FLinearColor& Color)
@@ -53,21 +90,19 @@ void AFSLapHUD::Box(float X, float Y, float W, float H, const FLinearColor& Colo
 	DrawRect(Color, X * S, Y * S, W * S, H * S);
 }
 
-void AFSLapHUD::Slant(float X, float Y, float W, float H, const FLinearColor& Color, float Lean)
+void AFSLapHUD::Frame(float X, float Y, float W, float H, const FLinearColor& Color, float Line)
 {
-	const FVector2D A((X + Lean) * S, Y * S), B((X + W + Lean) * S, Y * S), C((X + W) * S, (Y + H) * S), D(X * S, (Y + H) * S);
-	FCanvasTriangleItem Upper(A, B, D, GWhiteTexture), Lower(B, C, D, GWhiteTexture);
-	Upper.SetColor(Color);
-	Lower.SetColor(Color);
-	Upper.BlendMode = Lower.BlendMode = SE_BLEND_Translucent;
-	Canvas->DrawItem(Upper);
-	Canvas->DrawItem(Lower);
+	Line = FMath::Max(Line, 1 / S);   // at least one pixel
+	Box(X, Y, W, Line, Color);
+	Box(X, Y + H - Line, W, Line, Color);
+	Box(X, Y + Line, Line, H - 2 * Line, Color);
+	Box(X + W - Line, Y + Line, Line, H - 2 * Line, Color);
 }
 
 void AFSLapHUD::Panel(float X, float Y, float W, float H)
 {
-	Slant(X, Y, W, H, Ink);
-	Slant(X - 12, Y, 5, H, Signal);
+	Box(X, Y, W, H, Fade(Surface0, 0.78f));
+	Frame(X, Y, W, H, Hairline);
 }
 
 void AFSLapHUD::Ring(float X, float Y, float Radius, const FLinearColor& Color)
@@ -80,19 +115,29 @@ void AFSLapHUD::Ring(float X, float Y, float Radius, const FLinearColor& Color)
 	}
 }
 
-void AFSLapHUD::ShowMessage(const FString& Title, const FString& Sub, const FLinearColor& Color, float Seconds, bool bSmall)
+void AFSLapHUD::ShowMessage(const FString& Title, const FString& Punch, const FString& Sub, float Seconds, bool bSmall, bool bWine)
 {
 	MessageTitle = Title;
+	MessagePunch = Punch;
 	MessageSub = Sub;
-	MessageColor = Color;
 	MessageTime = Seconds;
 	bMessageSmall = bSmall;
+	bMessageWine = bWine;
 }
 
-void AFSLapHUD::Button(const FString& Text, float X, float Y, float W, float H, int32 Target)
+void AFSLapHUD::Button(const FString& Text, float X, float Y, float W, float H, int32 Target, bool bPrimary)
 {
-	Box(X, Y, W, H, Target == HoverTarget ? Signal : Chip);
-	Label(Text, X + W / 2, Y + (H - 24) / 2 - 2, 22, Paper, true, true);
+	const bool bHover = Target == HoverTarget;
+	if (bPrimary)
+	{
+		Box(X, Y, W, H, bHover ? SignalHover : Signal);
+	}
+	else
+	{
+		Box(X, Y, W, H, bHover ? White : Fade(Surface0, 0.78f));
+		Frame(X, Y, W, H, White, 2);
+	}
+	Label(Text.ToUpper(), X + W / 2, Y + H / 2 - 13, 16, bHover && !bPrimary ? Ink : White, EFont::Strong, true);
 	Targets.Add({ FBox2f(FVector2f(X, Y), FVector2f(X + W, Y + H)), Target });
 }
 
@@ -151,33 +196,34 @@ void AFSLapHUD::UpdateMouse(AFSLapVehiclePawn& Vehicle, bool bMenus)
 
 void AFSLapHUD::DrawMenu(const AFSLapVehiclePawn& Vehicle)
 {
-	Slant(-40, 0, 680, ScreenH, Ink, 60);
-	Slant(640, 0, 6, ScreenH, Signal, 60);
-	Label(TEXT("FS LAP"), 56, 56, 72, Paper, true);
-	Label(TEXT("FAUmax on the FS events' endurance tracks"), 58, 158, 20, Muted);
+	Box(0, 0, 680, ScreenH, Fade(Surface0, 0.88f));
+	Headline(TEXT("FS"), TEXT("LAP"), 52, 40, 84, Signal);
+	Label(TEXT("FAUmax on the FS events' endurance tracks"), 58, 166, 16, Grey);
 	const int32 Rows = AFSLapVehiclePawn::GetMenuRowCount();
 	for (int32 i = 0; i < Rows; ++i)
 	{
+		const float Y = 220 + i * 64;
 		const bool bSelected = i == Vehicle.GetMenuIndex();
 		if (bSelected)
 		{
-			Slant(44, 214 + i * 66, 500, 58, Signal, 14);
+			Box(44, Y, 592, 56, Signal);
 		}
 		const bool bTrackRow = i == AFSLapVehiclePawn::GetMenuTrackRow();
-		Label(FString(AFSLapVehiclePawn::GetMenuName(i)) + (bTrackRow ? TEXT(":  < ") + Vehicle.GetMapName(Vehicle.GetChosenMap()) + TEXT(" >") : FString()), 64, 222 + i * 66, 36, bSelected ? Paper : Muted, true);
-		Targets.Add({ FBox2f(FVector2f(44, 214 + i * 66), FVector2f(544, 272 + i * 66)), i });
+		Label(FString(AFSLapVehiclePawn::GetMenuName(i)) + (bTrackRow ? TEXT("   < ") + Vehicle.GetMapName(Vehicle.GetChosenMap()).ToUpper() + TEXT(" >") : FString()), 60, Y + 6, 27, bSelected ? White : Grey, EFont::Head);
+		Targets.Add({ FBox2f(FVector2f(44, Y), FVector2f(636, Y + 56)), i });
 	}
 	const bool bOnTrackRow = Vehicle.GetMenuIndex() == AFSLapVehiclePawn::GetMenuTrackRow();
-	Label(FString(AFSLapVehiclePawn::GetMenuNote(Vehicle.GetMenuIndex())) + (bOnTrackRow ? TEXT("\n") + Vehicle.GetMapNote(Vehicle.GetChosenMap()) : FString()), 58, 214 + Rows * 66 + 20, 18, Paper);
-	Label(TEXT("UP / DOWN  choose      ENTER  start      or the mouse"), 58, ScreenH - 62, 18, Muted);
+	const FString Note = FString(AFSLapVehiclePawn::GetMenuNote(Vehicle.GetMenuIndex())) + (bOnTrackRow ? TEXT("\n") + Vehicle.GetMapNote(Vehicle.GetChosenMap()) : FString());
+	const float NoteSize = 15 * FMath::Min(1.0f, 578 / FMath::Max(TextWidth(Note, 15, EFont::Body), 1.0f));   // its longest line stays in the panel
+	Label(Note, 58, 220 + Rows * 64 + 20, NoteSize, White);
+	Label(TEXT("UP / DOWN  choose      ENTER  start      or the mouse"), 58, ScreenH - 62, 14, Grey);
 }
 
 void AFSLapHUD::DrawSetup(const AFSLapVehiclePawn& Vehicle)
 {
-	Box(0, 0, 860, ScreenH, Ink);
-	Box(856, 0, 4, ScreenH, Signal);
+	Box(0, 0, 860, ScreenH, Fade(Surface0, 0.88f));
 	const bool bSettings = Vehicle.GetFlow() == EFSLapFlow::Settings;   // the same list, with the pawn's settings rows
-	Label(bSettings ? TEXT("SETTINGS") : TEXT("SETUP"), 56, 40, 52, Paper, true);
+	Label(bSettings ? TEXT("SETTINGS") : TEXT("SETUP"), 54, 30, 46, White, EFont::Head);
 	const int32 Rows = Vehicle.GetSetupRowCount();
 	for (int32 Row = 0; Row < Rows; ++Row)
 	{
@@ -185,27 +231,28 @@ void AFSLapHUD::DrawSetup(const AFSLapVehiclePawn& Vehicle)
 		const bool bSelected = Row == Vehicle.GetSetupRow();
 		if (bSelected)
 		{
-			Box(44, Y - 3, 780, 33, Chip);
-			Box(44, Y - 3, 4, 33, Signal);
+			Box(44, Y - 2, 780, 33, Signal);
 		}
-		Label(Vehicle.GetSetupRowText(Row), 64, Y, 24, bSelected ? Paper : Muted, bSelected);
+		const FString Text = Vehicle.GetSetupRowText(Row);
+		const EFont Face = bSelected ? EFont::Strong : EFont::Body;
+		const float Size = 17 * FMath::Min(1.0f, 748 / FMath::Max(TextWidth(Text, 17, Face), 1.0f));   // a long row shrinks into its box
+		Label(Text, 60, Y + 14 - Size * 0.8f, Size, bSelected ? White : Grey, Face);
 		Targets.Add({ FBox2f(FVector2f(44, Y - 3), FVector2f(824, Y + 30)), Row });
 	}
-	Button(TEXT("BACK"), 684, 44, 140, 48, AFSLapVehiclePawn::MouseBack);
+	Button(TEXT("BACK"), 684, 36, 140, 52, AFSLapVehiclePawn::MouseBack);
 	Label(bSettings ? TEXT("UP/DOWN  choose    LEFT/RIGHT, ENTER or CLICK  change    ESC  back")
-		: TEXT("UP/DOWN  choose    LEFT/RIGHT or RIGHT-CLICK/CLICK  change    R  stock car    ENTER  back"), 58, ScreenH - 62, 18, Muted);
+		: TEXT("UP/DOWN  choose    LEFT/RIGHT or RIGHT-CLICK/CLICK  change    R  stock car    ENTER  back"), 58, ScreenH - 52, 12, Grey);
 }
 
 void AFSLapHUD::DrawWheel(const AFSLapVehiclePawn& Vehicle)
 {
-	Box(0, 0, 860, ScreenH, Ink);
-	Box(856, 0, 4, ScreenH, Signal);
-	Label(TEXT("STEERING WHEEL"), 56, 40, 52, Paper, true);
-	Label(Vehicle.GetWheelText(), 58, 130, 24, Paper);
-	Button(TEXT("BACK"), 684, 44, 140, 48, AFSLapVehiclePawn::MouseBack);
-	Button(TEXT("NEXT STEP"), 58, ScreenH - 140, 240, 52, 0);
+	Box(0, 0, 860, ScreenH, Fade(Surface0, 0.88f));
+	Label(TEXT("STEERING WHEEL"), 54, 30, 46, White, EFont::Head);
+	Label(Vehicle.GetWheelText(), 58, 130, 19, White);
+	Button(TEXT("BACK"), 684, 36, 140, 52, AFSLapVehiclePawn::MouseBack);
+	Button(TEXT("NEXT STEP"), 58, ScreenH - 140, 240, 52, 0, true);
 	Button(TEXT("TEST FORCE"), 318, ScreenH - 140, 240, 52, 1);
-	Label(TEXT("ENTER  next step     RIGHT  test force (hands off the wheel)     ESC  back to setup"), 58, ScreenH - 62, 18, Muted);
+	Label(TEXT("ENTER  next step     RIGHT  test force (hands off the wheel)     ESC  back to setup"), 58, ScreenH - 62, 13, Grey);
 }
 
 void AFSLapHUD::DrawTower(const AFSLapVehiclePawn& Vehicle, const HoMoLap::Simulation& Sim)
@@ -215,103 +262,107 @@ void AFSLapHUD::DrawTower(const AFSLapVehiclePawn& Vehicle, const HoMoLap::Simul
 	if (Mode == HoMoLap::Mode::Free)
 	{
 		Panel(X, Y, W, 240);
-		Label(TEXT("FREE ROAM"), X + 18, Y + 10, 22, Muted, true);
-		Label(LapTime(Sim.fr.run || Sim.fr.got100 || Sim.fr.got75 ? Sim.fr.t : 0), X + 18, Y + 38, 58, Paper, true);
+		Label(TEXT("FREE ROAM"), X + 18, Y + 12, 17, Grey, EFont::Strong);
+		Digits(LapTime(Sim.fr.run || Sim.fr.got100 || Sim.fr.got75 ? Sim.fr.t : 0), X + 16, Y + 34, 54, White, EFont::Head);
 		const auto Time = [](double Value, double BestValue) { return Value < 0 ? FString(TEXT("-")) : FString::Printf(TEXT("%.2f s   best %.2f"), Value, BestValue); };
-		const float Row = Y + 122;
-		Label(TEXT("0-100 km/h"), X + 18, Row, 20, Muted);
-		Label(Time(Sim.fr.t100, Sim.fr.b100), X + 170, Row, 20, Paper);
-		Label(TEXT("75 m"), X + 18, Row + 34, 20, Muted);
-		Label(Time(Sim.fr.t75, Sim.fr.b75), X + 170, Row + 34, 20, Paper);
-		Label(TEXT("Top speed"), X + 18, Row + 68, 20, Muted);
-		Label(FString::Printf(TEXT("%.0f km/h"), Sim.fr.top * 3.6), X + 170, Row + 68, 20, Paper);
+		const float Row = Y + 126;
+		Label(TEXT("0-100 km/h"), X + 18, Row, 16, Grey);
+		Label(Time(Sim.fr.t100, Sim.fr.b100), X + 170, Row, 16, White, EFont::Strong);
+		Label(TEXT("75 m"), X + 18, Row + 34, 16, Grey);
+		Label(Time(Sim.fr.t75, Sim.fr.b75), X + 170, Row + 34, 16, White, EFont::Strong);
+		Label(TEXT("Top speed"), X + 18, Row + 68, 16, Grey);
+		Label(FString::Printf(TEXT("%.0f km/h"), Sim.fr.top * 3.6), X + 170, Row + 68, 16, White, EFont::Strong);
 		return;
 	}
 
 	const bool bActive = Sim.IsLapActive(), bValid = Sim.IsCurrentLapValid(), bHasLts = Sim.T.ltsLap > 0;
 	Panel(X, Y, W, bHasLts ? 344 : 312);
-	Label(bActive ? FString::Printf(TEXT("LAP %d"), static_cast<int32>(Sim.laps.size()) + 1) : FString(TEXT("OUT LAP")), X + 18, Y + 10, 22, Muted, true);
+	Label(bActive ? FString::Printf(TEXT("LAP %d"), static_cast<int32>(Sim.laps.size()) + 1) : FString(TEXT("OUT LAP")), X + 18, Y + 12, 17, Grey, EFont::Strong);
 	if (bActive && Sim.CurrentLapPenalty() > 0)
 	{
-		Box(X + 300, Y + 10, 112, 28, Signal);
-		Label(FString::Printf(TEXT("+%.0f s"), Sim.CurrentLapPenalty()), X + 356, Y + 12, 20, Paper, true, true);
+		Box(X + 300, Y + 12, 112, 28, Signal);
+		Label(FString::Printf(TEXT("+%.0f s"), Sim.CurrentLapPenalty()), X + 356, Y + 13, 15, White, EFont::Strong, true);
 	}
 	else if (Mode != HoMoLap::Mode::Sim)
 	{
-		Box(X + 300, Y + 10, 112, 28, Chip);
-		Label(Mode == HoMoLap::Mode::City ? TEXT("ERLANGEN") : TEXT("ARCADE"), X + 356, Y + 12, 18, Gold, true, true);
+		Frame(X + 246, Y + 12, 166, 28, HairlineStrong);
+		Label(Mode == HoMoLap::Mode::City ? TEXT("ERLANGEN") : TEXT("ARCADE"), X + 329, Y + 15, 12, Grey, EFont::Tech, true);
 	}
-	Label(LapTime(Sim.CurrentLapTime()), X + 18, Y + 38, 58, bActive && !bValid ? Signal : Paper, true);
+	Digits(LapTime(Sim.CurrentLapTime()), X + 16, Y + 34, 54, bActive && !bValid ? Signal : White, EFont::Head);
 
 	// live gaps
 	double Gap = 0;
 	const bool bLive = bActive && bValid && Sim.CurrentLapTime() > 0.5;
-	Label(TEXT("vs your best"), X + 18, Y + 122, 16, Muted);
+	Label(TEXT("vs your best"), X + 18, Y + 122, 13, Grey);
 	if (bLive && Vehicle.GetGapToBest(Gap))
 	{
-		Label(Signed(Gap, 2), X + 18, Y + 142, 28, Gap < 0 ? Fast : Signal, true);
+		Digits(Signed(Gap, 2), X + 18, Y + 140, 26, Gap < 0 ? White : Signal, EFont::Head);
 	}
 	else
 	{
-		Label(!bActive ? TEXT("from the line") : (bValid ? TEXT("no lap yet") : TEXT("invalid")), X + 18, Y + 148, 20, Muted);
+		Label(!bActive ? TEXT("from the line") : (bValid ? TEXT("no lap yet") : TEXT("invalid")), X + 18, Y + 148, 16, Grey);
 	}
 	if (bHasLts)
 	{
-		Label(FString(TEXT("vs ")) + UTF8_TO_TCHAR(Sim.T.refName) + TEXT(" lap"), X + 228, Y + 122, 16, Muted);
+		Label(FString(TEXT("vs ")) + UTF8_TO_TCHAR(Sim.T.refName) + TEXT(" lap"), X + 228, Y + 122, 13, Grey);
 		if (bLive)
 		{
 			const double ToLts = Sim.CurrentLapTime() + Sim.CurrentLapPenalty() - Sim.T.LtsTimeAt(Sim.LapProgress());
-			Label(Signed(ToLts, 2), X + 228, Y + 142, 28, ToLts < 0 ? Fast : Signal, true);
+			Digits(Signed(ToLts, 2), X + 228, Y + 140, 26, ToLts < 0 ? White : Signal, EFont::Head);
 		}
 		else
 		{
-			Label(bActive ? TEXT("-") : TEXT("from the line"), X + 228, Y + 148, 20, Muted);
+			Label(bActive ? TEXT("-") : TEXT("from the line"), X + 228, Y + 148, 16, Grey);
 		}
 	}
 
-	// sectors: green when faster than the best lap's, gold when slower, red on an invalid lap; the one you are in is outlined
+	// sectors: white when faster than the best lap's, dark when slower, red on an invalid lap; the one you are in is framed
 	const float ChipW = (W - 44) / 3, ChipY = Y + 190;
 	for (int32 i = 0; i < 3; ++i)
 	{
 		const float CX = X + 18 + i * (ChipW + 4);
 		const double Done = i < 2 ? Sim.Split(i) : 0;
 		const double Sector = i == 1 ? Sim.Split(1) - Sim.Split(0) : Sim.Split(0);
-		FLinearColor Back = Chip;
+		FLinearColor Back = Surface1, Text = Done > 0 ? White : Grey;
 		if (Done > 0)
 		{
 			const double BestSector = i == 1 ? Vehicle.GetBestSplit(1) - Vehicle.GetBestSplit(0) : Vehicle.GetBestSplit(0);
-			Back = !bValid ? Signal : (Vehicle.GetBestSplit(1) <= 0 || Sector < BestSector ? Fast : Gold);
-			Back.A = 0.9f;
+			if (!bValid)
+			{
+				Back = Signal;
+			}
+			else if (Vehicle.GetBestSplit(1) <= 0 || Sector < BestSector)
+			{
+				Back = White;
+				Text = Ink;
+			}
 		}
 		Box(CX, ChipY, ChipW, 36, Back);
-		if (bActive && Sim.CurrentSector() == i + 1)
-		{
-			Box(CX, ChipY + 33, ChipW, 3, Paper);
-		}
-		Label(Done > 0 ? FString::Printf(TEXT("%.2f"), Sector) : FString::Printf(TEXT("S%d"), i + 1), CX + ChipW / 2, ChipY + 6, 20, Done > 0 ? Hex(0x0b, 0x0d, 0x0f) : Muted, true, true);
+		Frame(CX, ChipY, ChipW, 36, bActive && Sim.CurrentSector() == i + 1 ? White : Hairline, bActive && Sim.CurrentSector() == i + 1 ? 2 : 1);
+		Label(Done > 0 ? FString::Printf(TEXT("%.2f"), Sector) : FString::Printf(TEXT("S%d"), i + 1), CX + ChipW / 2, ChipY + 5, 16, Text, EFont::Strong, true);
 	}
 
 	// last, best, reference
 	float Row = Y + 238;
 	const auto Item = [&](const TCHAR* Name, const FString& Value, const FLinearColor& Color)
 	{
-		Label(Name, X + 18, Row, 20, Muted);
-		Label(Value, X + 170, Row, 20, Color, true);
+		Label(Name, X + 18, Row, 16, Grey);
+		Label(Value, X + 170, Row, 16, Color, EFont::Strong);
 		Row += 32;
 	};
 	if (Sim.laps.empty())
 	{
-		Item(TEXT("Last"), TEXT("-:--.---"), Muted);
+		Item(TEXT("Last"), TEXT("-:--.---"), Grey);
 	}
 	else
 	{
 		const HoMoLap::LapResult& Last = Sim.laps.back();
-		Item(TEXT("Last"), LapTime(Last.time) + (Last.valid ? TEXT("") : TEXT("  invalid")), Last.valid ? Paper : Signal);
+		Item(TEXT("Last"), LapTime(Last.time) + (Last.valid ? TEXT("") : TEXT("  invalid")), Last.valid ? White : Signal);
 	}
-	Item(TEXT("Best"), Vehicle.GetBestLap() > 0 ? LapTime(Vehicle.GetBestLap()) : FString(TEXT("-:--.---")), Best);
+	Item(TEXT("Best"), Vehicle.GetBestLap() > 0 ? LapTime(Vehicle.GetBestLap()) : FString(TEXT("-:--.---")), White);
 	if (bHasLts)
 	{
-		Item(*Vehicle.GetLtsLabel(), LapTime(Sim.T.ltsLap), Gold);
+		Item(*Vehicle.GetLtsLabel(), LapTime(Sim.T.ltsLap), Grey);
 	}
 }
 
@@ -350,9 +401,9 @@ void AFSLapHUD::DrawMinimap(const HoMoLap::Simulation& Sim, bool bFull)
 	};
 	if (bFull)
 	{
-		Box(0, 0, ScreenW, ScreenH, FLinearColor(0.01f, 0.012f, 0.016f, 0.9f));
-		Label(FString::Printf(TEXT("%s  -  %s m lap"), UTF8_TO_TCHAR(T.name), *FString::FormatAsNumber(FMath::RoundToInt32(T.LEN))), 80, 40, 34, Paper, true);
-		Label(MapKey + TEXT("  close"), ScreenW - 240, 52, 20, Muted);
+		Box(0, 0, ScreenW, ScreenH, Fade(Surface0, 0.92f));
+		Label(FString::Printf(TEXT("%s  -  %s m lap"), UTF8_TO_TCHAR(T.name), *FString::FormatAsNumber(FMath::RoundToInt32(T.LEN))).ToUpper(), 78, 36, 34, White, EFont::Head);
+		Label(MapKey + TEXT("  close"), ScreenW - 240, 52, 16, Grey);
 	}
 	else
 	{
@@ -361,12 +412,12 @@ void AFSLapHUD::DrawMinimap(const HoMoLap::Simulation& Sim, bool bFull)
 	for (const double X : T.streetX)
 	{
 		const FVector2D A = Point(X, Y0), B = Point(X, Y1);
-		DrawLine(A.X, A.Y, B.X, B.Y, Muted * 0.45f, 1.0f * S);
+		DrawLine(A.X, A.Y, B.X, B.Y, Grey * 0.45f, 1.0f * S);
 	}
 	for (const double Y : T.streetY)
 	{
 		const FVector2D A = Point(X0, Y), B = Point(X1, Y);
-		DrawLine(A.X, A.Y, B.X, B.Y, Muted * 0.45f, 1.0f * S);
+		DrawLine(A.X, A.Y, B.X, B.Y, Grey * 0.45f, 1.0f * S);
 	}
 	const auto Lines = [&](const std::vector<double>& Xs, const std::vector<double>& Ys, const FLinearColor& Color, float Width)
 	{
@@ -379,8 +430,8 @@ void AFSLapHUD::DrawMinimap(const HoMoLap::Simulation& Sim, bool bFull)
 			}
 		}
 	};
-	Lines(T.mapX, T.mapY, Muted * 0.5f, Thick);    // a real city's smaller streets
-	Lines(T.roadX, T.roadY, Gold * 0.8f, 2.0f * Thick);   // the main roads
+	Lines(T.mapX, T.mapY, Grey * 0.3f, Thick);    // a real city's smaller streets
+	Lines(T.roadX, T.roadY, Grey * 0.6f, 2.0f * Thick);   // the main roads
 	const int32 Step = FMath::Max(1, T.N / 240);   // about 240 line pieces, whatever the lap length
 	for (int32 i = 0; i < T.N; i += Step)
 	{
@@ -390,12 +441,12 @@ void AFSLapHUD::DrawMinimap(const HoMoLap::Simulation& Sim, bool bFull)
 			continue;
 		}
 		const FVector2D A = Point(T.x[i], T.y[i]), B = Point(T.x[Next], T.y[Next]);
-		DrawLine(A.X, A.Y, B.X, B.Y, Paper, 2.0f * Thick * S);
+		DrawLine(A.X, A.Y, B.X, B.Y, White, 2.0f * Thick * S);
 	}
 	const FVector2D Start = Point(T.x[0], T.y[0]), Car = Point(Sim.c.x, Sim.c.y);
 	if (!bAround || Shown(T.x[0], T.y[0]))
 	{
-		DrawRect(Gold, Start.X - 3 * S, Start.Y - 6 * S, 6 * S, 12 * S);
+		DrawRect(White, Start.X - 3 * S, Start.Y - 8 * S, 6 * S, 16 * S);
 	}
 	// the car: an arrow along its heading (the map has x to the right and y down, as the world seen from above)
 	const FVector2D Ahead(FMath::Cos(Sim.c.h + Rot), FMath::Sin(Sim.c.h + Rot)), Side(-Ahead.Y, Ahead.X);
@@ -410,41 +461,40 @@ void AFSLapHUD::DrawMinimap(const HoMoLap::Simulation& Sim, bool bFull)
 	{
 		return;
 	}
-	Label(FString::Printf(TEXT("%s  -  %s m"), T.city ? *(FString(UTF8_TO_TCHAR(T.name)) + TEXT(" circuit")) : *(FString(UTF8_TO_TCHAR(T.name)) + TEXT(" endurance")), *FString::FormatAsNumber(FMath::RoundToInt32(T.LEN))), Left, Top + Height + 12, 16, Muted);
+	Label(FString::Printf(TEXT("%s  -  %s m"), T.city ? *(FString(UTF8_TO_TCHAR(T.name)) + TEXT(" circuit")) : *(FString(UTF8_TO_TCHAR(T.name)) + TEXT(" endurance")), *FString::FormatAsNumber(FMath::RoundToInt32(T.LEN))), Left, Top + Height + 16, 13, Grey);
 }
 
 void AFSLapHUD::DrawSpeedo(const HoMoLap::Simulation& Sim)
 {
-	const float X = 44, Y = ScreenH - 196, W = 430;
+	const float X = 44, Y = ScreenH - 238, W = 430;
 	const double Top = Sim.C.vMotor * (Sim.arcade ? 1.45 : 1.0);
 	const float Rev = FMath::Clamp(static_cast<float>(FMath::Abs(Sim.c.vx) / Top), 0.0f, 1.0f);
 	const float Power = FMath::Clamp(static_cast<float>(Sim.c.power / (Sim.C.Pmax * (Sim.arcade ? 1.75 : 1.0))), 0.0f, 1.0f);
-	Slant(X, Y + 20, W, 116, Ink, 16);
-	Slant(X - 14, Y + 20, 6, 116, Signal, 16);
-	Label(FString::FromInt(FMath::RoundToInt32(FMath::Abs(Sim.c.vx) * 3.6)), X + 26, Y + 20, 92, Paper, true);
-	Label(TEXT("KM/H"), X + 262, Y + 92, 20, Muted, true);
-	Label(FString::Printf(TEXT("%.0f kW"), Sim.c.power / 1000), X + 262, Y + 44, 32, Paper, true);
-	// the rev bar: slanted segments, red near the motor's limit
+	Panel(X - 16, Y - 10, W + 32, 192);
+	Digits(FString::FromInt(FMath::RoundToInt32(FMath::Abs(Sim.c.vx) * 3.6)), X + 2, Y + 14, 80, White, EFont::Head);
+	Label(TEXT("KM/H"), X + 262, Y + 94, 14, Grey, EFont::Tech);
+	Label(FString::Printf(TEXT("%.0f kW"), Sim.c.power / 1000), X + 260, Y + 46, 21, White, EFont::Strong);
+	// the rev bar: segments, red near the motor's limit
 	const int32 Segments = 26;
 	for (int32 i = 0; i < Segments; ++i)
 	{
 		const bool bLit = (i + 0.5f) / Segments < Rev;
-		Slant(X + 8 + i * 16.5f, Y + 144, 12, 16, bLit ? (i >= Segments - 5 ? Signal : Paper) : Chip, 5);
+		Box(X + 3 + i * 16.5f, Y + 144, 12, 16, bLit ? (i >= Segments - 5 ? Signal : White) : Hairline);
 	}
-	Slant(X + 8, Y + 166, 430 * Power, 5, Signal, 2);
+	Box(X + 3, Y + 166, 424.5f * Power, 5, Grey);
 	// the driver's inputs as the car gets them: throttle and brake upright, the steering from the middle
 	const auto Pedal = [&](float PedalX, double Value, const FLinearColor& Color)
 	{
 		const float H = 92 * FMath::Clamp(static_cast<float>(Value), 0.0f, 1.0f);
-		Box(PedalX, Y + 32, 14, 92, Chip);
+		Box(PedalX, Y + 32, 14, 92, Hairline);
 		Box(PedalX, Y + 124 - H, 14, H, Color);
 	};
-	Pedal(X + 384, Sim.c.brk, Signal);
-	Pedal(X + 406, Sim.c.thr, Fast);
+	Pedal(X + 391, Sim.c.brk, Signal);
+	Pedal(X + 413, Sim.c.thr, White);
 	const float Steer = FMath::Clamp(static_cast<float>(Sim.c.st), -1.0f, 1.0f) * W / 2;
-	Box(X + 16, Y + 6, W, 8, Chip);
-	Box(X + 16 + W / 2 + FMath::Min(Steer, 0.0f), Y + 6, FMath::Abs(Steer), 8, Gold);
-	Box(X + 16 + W / 2 - 1, Y + 3, 2, 14, Paper);
+	Box(X, Y + 6, W, 8, Hairline);
+	Box(X + W / 2 + FMath::Min(Steer, 0.0f), Y + 6, FMath::Abs(Steer), 8, White);
+	Box(X + W / 2 - 1, Y + 2, 2, 16, White);
 }
 
 void AFSLapHUD::DrawAero(const HoMoLap::Simulation& Sim)
@@ -454,27 +504,27 @@ void AFSLapHUD::DrawAero(const HoMoLap::Simulation& Sim)
 	const float CX = X + 98, CY = Y + H / 2, R = 78, PerG = R / 3;   // 3 g to the edge
 	for (int32 G = 1; G <= 3; ++G)
 	{
-		Ring(CX, CY, G * PerG, FLinearColor(1, 1, 1, 0.16f));
+		Ring(CX, CY, G * PerG, Grey * 0.12f);   // lines ignore the alpha: dark grey, so the white limit stands out
 	}
 	Box(CX - R, CY, 2 * R, 1, FLinearColor(1, 1, 1, 0.16f));
 	Box(CX, CY - R, 1, 2 * R, FLinearColor(1, 1, 1, 0.16f));
 	const double Limit = (Sim.c.capF + Sim.c.capR) / (Sim.C.m * 9.81);
-	Ring(CX, CY, FMath::Min(static_cast<float>(Limit), 3.2f) * PerG, Gold);
+	Ring(CX, CY, FMath::Min(static_cast<float>(Limit), 3.2f) * PerG, White);
 	for (int32 i = 0; i < GTrail.Num(); ++i)
 	{
-		FLinearColor Dot = Signal;
+		FLinearColor Dot = Grey;
 		Dot.A = 0.1f + 0.6f * i / GTrail.Num();
 		Box(CX + GTrail[i].X * PerG - 1.5f, CY - GTrail[i].Y * PerG - 1.5f, 3, 3, Dot);
 	}
 	if (GTrail.Num())
 	{
-		Box(CX + GTrail.Last().X * PerG - 3, CY - GTrail.Last().Y * PerG - 3, 6, 6, Paper);
+		Box(CX + GTrail.Last().X * PerG - 3, CY - GTrail.Last().Y * PerG - 3, 8, 8, Signal);
 	}
 	float Row = Y + 14;
 	const auto Item = [&](const TCHAR* Name, const FString& Value)
 	{
-		Label(Name, X + 200, Row, 16, Muted);
-		Label(Value, X + 376, Row - 1, 18, Paper, true);
+		Label(Name, X + 200, Row, 13, Grey);
+		Label(Value, X + 376, Row - 1, 14, White, EFont::Strong);
 		Row += 33;
 	};
 	Item(TEXT("Downforce"), FString::Printf(TEXT("%.0f N"), Sim.c.Fdown));
@@ -488,10 +538,10 @@ void AFSLapHUD::DrawLights(const AFSLapVehiclePawn& Vehicle)
 {
 	const float Radius = 34, Gap = 26, Width = 5 * 2 * Radius + 4 * Gap, Y = 150;
 	const float X0 = (ScreenW - Width) / 2;
-	Box(X0 - 26, Y - Radius - 22, Width + 52, 2 * Radius + 44, Ink);
+	Box(X0 - 26, Y - Radius - 22, Width + 52, 2 * Radius + 44, Fade(Surface0, 0.78f));
 	for (int32 i = 0; i < 5; ++i)
 	{
-		const FLinearColor Color = i < Vehicle.GetLights() ? Signal : Hex(0x22, 0x26, 0x2b);
+		const FLinearColor Color = i < Vehicle.GetLights() ? Signal : Surface1;
 		FCanvasNGonItem Light(FVector2D((X0 + Radius + i * (2 * Radius + Gap)) * S, Y * S), FVector2D(Radius * S, Radius * S), 32, Color);
 		Canvas->DrawItem(Light);
 	}
@@ -514,7 +564,7 @@ void AFSLapHUD::UpdateMessages(const AFSLapVehiclePawn& Vehicle, const HoMoLap::
 	}
 	if (Vehicle.GetFlow() == EFSLapFlow::Race && LastFlow == static_cast<uint8>(EFSLapFlow::Countdown))
 	{
-		ShowMessage(TEXT("GO"), FString(), Fast, 0.9f, false);
+		ShowMessage(FString(), TEXT("GO"), FString(), 0.9f, false);
 	}
 	LastFlow = Flow;
 	if (Vehicle.GetFlow() != EFSLapFlow::Race)
@@ -524,11 +574,11 @@ void AFSLapHUD::UpdateMessages(const AFSLapVehiclePawn& Vehicle, const HoMoLap::
 
 	if (Sim.fr.got100 && !bLastGot100)
 	{
-		ShowMessage(TEXT("0-100 km/h"), FString::Printf(TEXT("%.2f s"), Sim.fr.t100), Fast, 1.6f, true);
+		ShowMessage(TEXT("0-100 KM/H"), FString::Printf(TEXT("%.2f S"), Sim.fr.t100), FString(), 1.6f, true);
 	}
 	if (Sim.fr.got75 && !bLastGot75)
 	{
-		ShowMessage(TEXT("75 m"), FString::Printf(TEXT("%.3f s  -  %.0f km/h"), Sim.fr.t75, FMath::Abs(Sim.c.vx) * 3.6), Fast, 1.6f, true);
+		ShowMessage(TEXT("75 M"), FString::Printf(TEXT("%.3f S"), Sim.fr.t75), FString::Printf(TEXT("%.0f km/h"), FMath::Abs(Sim.c.vx) * 3.6), 1.6f, true);
 	}
 	bLastGot100 = Sim.fr.got100;
 	bLastGot75 = Sim.fr.got75;
@@ -546,11 +596,12 @@ void AFSLapHUD::UpdateMessages(const AFSLapVehiclePawn& Vehicle, const HoMoLap::
 			if (BestSplit > 0)
 			{
 				const double Gap = Sim.Split(i) - BestSplit;
-				ShowMessage(FString::Printf(TEXT("SECTOR %d  %s"), i + 1, *Signed(Gap, 2)), Sub, Gap < 0 ? Fast : Gold, 1.6f, true);
+				// a gain in white, lost time in red
+				ShowMessage(FString::Printf(TEXT("SECTOR %d"), i + 1) + (Gap < 0 ? TEXT("  ") + Signed(Gap, 2) : FString()), Gap < 0 ? FString() : Signed(Gap, 2), Sub, 1.6f, true);
 			}
 			else
 			{
-				ShowMessage(FString::Printf(TEXT("SECTOR %d"), i + 1), Sub, Gold, 1.6f, true);
+				ShowMessage(FString::Printf(TEXT("SECTOR %d"), i + 1), FString(), Sub, 1.6f, true);
 			}
 		}
 		LastSplits[i] = Sim.Split(i);
@@ -561,30 +612,30 @@ void AFSLapHUD::UpdateMessages(const AFSLapVehiclePawn& Vehicle, const HoMoLap::
 		const FString Penalty = Lap.pen > 0 ? FString::Printf(TEXT("  incl. +%.0f s"), Lap.pen) : FString();
 		if (!Lap.valid)
 		{
-			ShowMessage(TEXT("LAP INVALID"), LapTime(Lap.time) + TEXT("  -  not counted"), Signal, 2.4f, false);
+			ShowMessage(TEXT("LAP"), TEXT("INVALID"), LapTime(Lap.time) + TEXT("  -  not counted"), 2.4f, false, true);
 		}
 		else if (FMath::Abs(Vehicle.GetBestLap() - Lap.time) < 1e-6)
 		{
-			ShowMessage(TEXT("NEW BEST LAP"), LapTime(Lap.time) + Penalty, Best, 2.6f, false);
+			ShowMessage(TEXT("NEW"), TEXT("BEST LAP"), LapTime(Lap.time) + Penalty, 2.6f, false);
 		}
 		else
 		{
-			ShowMessage(LapTime(Lap.time), Signed(Lap.time - Vehicle.GetBestLap(), 3) + TEXT(" to your best") + Penalty, Gold, 2.4f, false);
+			ShowMessage(LapTime(Lap.time), FString(), Signed(Lap.time - Vehicle.GetBestLap(), 3) + TEXT(" to your best") + Penalty, 2.4f, false);
 		}
 		LastLaps = Sim.laps.size();
 		LastCones = LastOff = 0;
 	}
 	if (Sim.CurrentLapCones() > LastCones)
 	{
-		ShowMessage(TEXT("CONE DOWN"), TEXT("+2 s  -  D 10.1.4"), Gold, 1.2f, true);
+		ShowMessage(TEXT("CONE"), TEXT("DOWN"), TEXT("+2 s  -  D 10.1.4"), 1.2f, true, true);
 	}
 	if (Sim.CurrentLapOffCourse() > LastOff)
 	{
-		ShowMessage(TEXT("OFF COURSE"), TEXT("+10 s  -  all four wheels outside the cones, D 10.1.5"), Gold, 1.6f, true);
+		ShowMessage(TEXT("OFF"), TEXT("COURSE"), TEXT("+10 s  -  all four wheels outside the cones, D 10.1.5"), 1.6f, true, true);
 	}
 	if (Sim.IsLapActive() && !Sim.IsCurrentLapValid() && bLastValid && !Sim.T.city)   // the city is open: leaving the circuit is not a fault
 	{
-		ShowMessage(TEXT("TRACK CUT"), TEXT("This lap will not count"), Signal, 1.8f, true);
+		ShowMessage(TEXT("TRACK"), TEXT("CUT"), TEXT("This lap will not count"), 1.8f, true, true);
 	}
 	LastCones = Sim.CurrentLapCones();
 	LastOff = Sim.CurrentLapOffCourse();
@@ -597,11 +648,11 @@ void AFSLapHUD::DrawHUD()
 
 	AFSLapVehiclePawn* Vehicle = Cast<AFSLapVehiclePawn>(GetOwningPawn());
 	const HoMoLap::Simulation* Sim = Vehicle ? Vehicle->GetSimulation() : nullptr;
-	if (!Font)
+	if (!CanvasFont)
 	{
-		Font = LoadObject<UFont>(nullptr, TEXT("/Engine/EngineFonts/Roboto.Roboto"));
+		CanvasFont = LoadObject<UFont>(nullptr, TEXT("/Engine/EngineFonts/Roboto.Roboto"));
 	}
-	if (!Sim || !Canvas || !Font)
+	if (!Sim || !Canvas || !CanvasFont)
 	{
 		return;
 	}
@@ -624,7 +675,7 @@ void AFSLapHUD::DrawHUD()
 	}
 	if (Vehicle->GetFlow() == EFSLapFlow::Driver)   // the prompt itself is a Slate text box (FSLapParty.cpp)
 	{
-		Box(0, 0, ScreenW, ScreenH, Ink);
+		Box(0, 0, ScreenW, ScreenH, Fade(Surface0, 0.88f));
 		return;
 	}
 	if (Vehicle->GetFlow() == EFSLapFlow::Wheel)
@@ -635,9 +686,9 @@ void AFSLapHUD::DrawHUD()
 
 	if (Vehicle->GetFlow() == EFSLapFlow::Replay)
 	{
-		Box(ScreenW / 2 - 230, 30, 460, 84, Ink);
-		Label(FString::Printf(TEXT("REPLAY  %s"), *LapTime(Vehicle->GetBestLap())), ScreenW / 2, 38, 38, Paper, true, true);
-		Label(TEXT("ESC  back"), ScreenW / 2, 86, 18, Muted, false, true);
+		Panel(ScreenW / 2 - 290, 30, 580, 96);
+		Headline(TEXT("REPLAY"), LapTime(Vehicle->GetBestLap()), ScreenW / 2, 34, 34, Signal, true);
+		Label(TEXT("ESC  back"), ScreenW / 2, 92, 14, Grey, EFont::Body, true);
 		return;
 	}
 
@@ -668,7 +719,7 @@ void AFSLapHUD::DrawHUD()
 		WrongWayTime = Along < -1.5 ? WrongWayTime + DeltaSeconds : 0;
 		if (WrongWayTime > 0.8f && MessageTime <= 0 && !Sim->T.city)
 		{
-			ShowMessage(TEXT("WRONG WAY"), TEXT("Turn around or press R"), Gold, 0.6f, false);
+			ShowMessage(TEXT("WRONG"), TEXT("WAY"), TEXT("Turn around or press R"), 0.6f, false, true);
 		}
 	}
 	if (Vehicle->IsMapShown())
@@ -679,23 +730,22 @@ void AFSLapHUD::DrawHUD()
 	if (MessageTime > 0)
 	{
 		const float BannerH = bMessageSmall ? 112 : 164;
-		Slant(ScreenW / 2 - 440, 226, 880, BannerH, Ink, 24);
-		Slant(ScreenW / 2 - 458, 226, 10, BannerH, MessageColor, 24);
-		Label(MessageTitle, ScreenW / 2, 238, bMessageSmall ? 46 : 86, MessageColor, true, true);
-		Label(MessageSub, ScreenW / 2, bMessageSmall ? 298 : 342, 24, Paper, true, true);
+		Box(ScreenW / 2 - 440, 226, 880, BannerH, bMessageWine ? Fade(Wine, 0.94f) : Fade(Surface0, 0.82f));
+		Headline(MessageTitle, MessagePunch, ScreenW / 2, MessageSub.IsEmpty() ? 226 + BannerH / 2 - (bMessageSmall ? 34 : 62) : (bMessageSmall ? 232 : 226), bMessageSmall ? 40 : 74, bMessageWine ? White : Signal, true);
+		Label(MessageSub, ScreenW / 2, bMessageSmall ? 298 : 342, 18, White, EFont::Strong, true);
 	}
 	if (!Vehicle->GetDriver().IsEmpty())   // the party mode: whose run this is, so a wrong name is noticed
 	{
-		Label(TEXT("DRIVER  ") + Vehicle->GetDriver(), ScreenW / 2, 44, 24, Gold, true, true);
+		Label(TEXT("DRIVER  ") + Vehicle->GetDriver(), ScreenW / 2, 44, 18, White, EFont::Strong, true);
 	}
 	if (Vehicle->IsSil())   // which VCU drives the motors and the inverters' states, or what is missing
 	{
-		Label(Vehicle->GetSilStatus(), ScreenW / 2, 16, 20, Gold, true, true);
+		Label(Vehicle->GetSilStatus(), ScreenW / 2, 14, 15, White, EFont::Strong, true);
 	}
 	// the key help with the keys as the settings screen has them
 	const auto Key = [Vehicle](int32 Item) { return Vehicle->GetKeyName(Item); };
 	if (FMath::Abs(Sim->c.vx) < 2) Label(FString::Printf(TEXT("%s %s %s %s / ARROWS  drive     %s  handbrake     %s  camera     NUMPAD 4 6 8 (hold)  side / front     %s  back on track     %s  map     ESC  pause"),
-		*Key(EFSLapKey::Throttle), *Key(EFSLapKey::SteerLeft), *Key(EFSLapKey::Brake), *Key(EFSLapKey::SteerRight), *Key(EFSLapKey::Handbrake), *Key(EFSLapKey::Camera), *Key(EFSLapKey::Reset), *Key(EFSLapKey::Map)), ScreenW / 2, ScreenH - 36, 16, Muted, false, true);
+		*Key(EFSLapKey::Throttle), *Key(EFSLapKey::SteerLeft), *Key(EFSLapKey::Brake), *Key(EFSLapKey::SteerRight), *Key(EFSLapKey::Handbrake), *Key(EFSLapKey::Camera), *Key(EFSLapKey::Reset), *Key(EFSLapKey::Map)), ScreenW / 2, ScreenH - 32, 12, White, EFont::Body, true);
 
 	if (Vehicle->GetFlow() == EFSLapFlow::Countdown)
 	{
@@ -703,8 +753,8 @@ void AFSLapHUD::DrawHUD()
 	}
 	else if (Vehicle->GetFlow() == EFSLapFlow::Paused)
 	{
-		Box(0, 0, ScreenW, ScreenH, FLinearColor(0, 0, 0, 0.6f));
-		Label(TEXT("PAUSED"), ScreenW / 2, 400, 96, Paper, true, true);
+		Box(0, 0, ScreenW, ScreenH, Fade(Surface0, 0.78f));
+		Label(TEXT("PAUSED"), ScreenW / 2, 372, 90, White, EFont::Head, true);
 		// the pause items in the pawn's MouseClick order: ENTER, R, B, M
 		const FString Items[] = { TEXT("ENTER  resume"), Key(EFSLapKey::Reset) + TEXT("  restart"), Key(EFSLapKey::Replay) + TEXT("  replay best lap"), Key(EFSLapKey::Menu) + TEXT("  menu") };
 		float Y = 530;
@@ -712,8 +762,8 @@ void AFSLapHUD::DrawHUD()
 		{
 			if (i != 2 || Vehicle->CanReplay())
 			{
-				Button(Items[i], ScreenW / 2 - 200, Y, 400, 48, i);
-				Y += 60;
+				Button(Items[i], ScreenW / 2 - 200, Y, 400, 52, i, i == 0);
+				Y += 68;
 			}
 		}
 	}

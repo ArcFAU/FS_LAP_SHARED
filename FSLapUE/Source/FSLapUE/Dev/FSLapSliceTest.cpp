@@ -174,7 +174,7 @@ namespace FSLapSliceTestLocal
 			{ EKeys::Invalid, 0.3, TEXT("the mouse over arcade selects it"), Menu(Arcade), -2, nullptr, FVector2f(200, RowY(Arcade)) },
 			{ EKeys::Invalid, 0.3, TEXT("the mouse over hot lap selects it"), Menu(0), -2, nullptr, FVector2f(200, RowY(0)) },
 			{ EKeys::Enter, 0.2, TEXT("enter starts a hot lap"), [](const Pawn& C) { return C.GetFlow() == EFSLapFlow::Countdown && C.GetRaceMode() == HoMoLap::Mode::Sim; } },
-			{ EKeys::Escape, 0.2, TEXT("esc pauses"), FlowIs(EFSLapFlow::Paused) },
+			{ EKeys::Escape, 0.2, TEXT("esc pauses"), FlowIs(EFSLapFlow::Paused), -2, TEXT("pause.png") },
 			{ EKeys::Enter, 0.2, TEXT("enter resumes"), FlowIs(EFSLapFlow::Countdown) },
 			{ EKeys::P, 0.2, TEXT("p pauses"), FlowIs(EFSLapFlow::Paused) },
 			{ EKeys::R, 0.2, TEXT("r restarts from pause"), FlowIs(EFSLapFlow::Countdown) },

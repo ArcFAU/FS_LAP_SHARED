@@ -2,9 +2,11 @@
 // from the menu first asks who is driving; FSLapLog then keeps everything they drive under that name in Saved/RunsParty.
 #include "FSLapVehiclePawn.h"
 
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
+#include "FSLapStyle.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBox.h"
@@ -31,9 +33,22 @@ namespace
 		return Name;
 	}
 
-	TSharedRef<SWidget> Line(const TCHAR* Text, int32 Size, const FLinearColor& Color)
+	TSharedRef<SWidget> Line(const TCHAR* Text, int32 Size, const FLinearColor& Color, FSLapStyle::EFont Face)
 	{
-		return SNew(STextBlock).Text(FText::FromString(Text)).Font(FCoreStyle::GetDefaultFontStyle("Bold", Size)).ColorAndOpacity(Color).Justification(ETextJustify::Center);
+		return SNew(STextBlock).Text(FText::FromString(Text)).Font(FSLapStyle::Font(Face, Size)).ColorAndOpacity(Color).Justification(ETextJustify::Center);
+	}
+
+	// the design system's input field: dark, square, a red line while it has the focus (here always)
+	const FEditableTextBoxStyle& BoxStyle()
+	{
+		static const FEditableTextBoxStyle Style = []
+		{
+			const FSlateRoundedBoxBrush Field(FSLapStyle::Surface0, 0.0f, FSLapStyle::Signal, 2.0f);
+			return FEditableTextBoxStyle(FCoreStyle::Get().GetWidgetStyle<FEditableTextBoxStyle>("NormalEditableTextBox"))
+				.SetBackgroundImageNormal(Field).SetBackgroundImageHovered(Field).SetBackgroundImageFocused(Field)
+				.SetBackgroundColor(FLinearColor::White).SetForegroundColor(FSLapStyle::White).SetFocusedForegroundColor(FSLapStyle::White).SetPadding(FMargin(16, 10));
+		}();
+		return Style;
 	}
 }
 
@@ -47,12 +62,18 @@ void AFSLapVehiclePawn::AskDriver()
 		SNew(SBox).WidthOverride(760.0f)
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()[ Line(TEXT("WHO IS DRIVING?"), 44, FLinearColor::White) ]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 16, 0)[ Line(TEXT("WHO IS"), 44, FSLapStyle::White, FSLapStyle::EFont::Head) ]
+				+ SHorizontalBox::Slot().AutoWidth()[ Line(TEXT("DRIVING?"), 44, FSLapStyle::Signal, FSLapStyle::EFont::Punch) ]
+			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 24)
 			[
 				SAssignNew(DriverBox, SEditableTextBox)
 				.Text(FText::FromString(Driver))
-				.Font(FCoreStyle::GetDefaultFontStyle("Regular", 32))
+				.Style(&BoxStyle())
+				.Font(FSLapStyle::Font(FSLapStyle::EFont::Strong, 28))
 				.SelectAllTextWhenFocused(true)
 				.ClearKeyboardFocusOnCommit(false)
 				.OnKeyDownHandler_Lambda([this](const FGeometry&, const FKeyEvent& Key)
@@ -72,8 +93,8 @@ void AFSLapVehiclePawn::AskDriver()
 					}
 				})
 			]
-			+ SVerticalBox::Slot().AutoHeight()[ Line(TEXT("Type your name.   ENTER  start      ESC  back"), 18, FLinearColor::White) ]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 12)[ Line(TEXT("Your name and everything you drive are saved for the team."), 14, FLinearColor(0.6f, 0.6f, 0.6f)) ]
+			+ SVerticalBox::Slot().AutoHeight()[ Line(TEXT("Type your name.   ENTER  start      ESC  back"), 16, FSLapStyle::White, FSLapStyle::EFont::Body) ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 12)[ Line(TEXT("Your name and everything you drive are saved for the team."), 13, FSLapStyle::Grey, FSLapStyle::EFont::Body) ]
 		]
 	];
 	GetWorld()->GetGameViewport()->AddViewportWidgetContent(DriverPrompt.ToSharedRef(), 10);
